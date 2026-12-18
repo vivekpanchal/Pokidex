@@ -1,6 +1,6 @@
 package com.vivek.pokidex.di
 
-import android.content.SharedPreferences
+import android.app.Application
 import com.squareup.moshi.Moshi
 import com.vivek.pokidex.data.remote.ApiService
 import com.vivek.pokidex.data.remote.Endpoints
@@ -35,9 +35,12 @@ object NetworkModule {
     @Provides
     @Singleton
     fun provideOkHttpClient(
+        app: Application,
+        cacheSize: Long,
         loggingInterceptor: HttpLoggingInterceptor
     ): OkHttpClient {
         return OkHttpClient.Builder()
+            .cache(Cache(File(app.cacheDir, "http"), cacheSize))
             .connectTimeout(NETWORK_CALL_TIMEOUT, TimeUnit.SECONDS)
             .readTimeout(NETWORK_CALL_TIMEOUT, TimeUnit.SECONDS)
             .writeTimeout(NETWORK_CALL_TIMEOUT, TimeUnit.SECONDS)

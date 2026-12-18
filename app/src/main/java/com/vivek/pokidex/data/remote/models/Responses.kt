@@ -1,12 +1,7 @@
 package com.vivek.pokidex.data.remote.models
 
-import com.squareup.moshi.JsonClass
-
 import com.squareup.moshi.Json
-
-
-
-
+import com.squareup.moshi.JsonClass
 
 
 @JsonClass(generateAdapter = true)
@@ -24,10 +19,9 @@ data class PokemonItem(
     @Json(name = "url")
     val url: String
 ){
-    val imageUrl: String
-        get() {
-            val id = url.split("/").dropLast(1).last()
-            return "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/$id.png"
-        }
+    val imageUrl: String =
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${
+            url.trimEnd('/').substringAfterLast('/')
+        }.png"
 }
 
