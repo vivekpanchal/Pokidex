@@ -64,6 +64,10 @@
     <string name="evolution_error">Couldn’t load the evolution chain.</string>
     <string name="evolution_open">Open %1$s details</string>
     <string name="evolution_current">Pokémon on screen</string>
+    <plurals name="evolution_more_methods">
+        <item quantity="one">+%d more</item>
+        <item quantity="other">+%d more</item>
+    </plurals>
     <string name="evo_level">Level %1$d</string>
     <string name="evo_use_item">Use %1$s</string>
     <string name="evo_trade">Trade</string>
