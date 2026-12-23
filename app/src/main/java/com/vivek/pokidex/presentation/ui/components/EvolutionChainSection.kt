@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -49,8 +51,10 @@ import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -72,8 +76,10 @@ private val ARTWORK_SIZE = 56.dp
 // Keeps the 3-stage chain + 2 arrows inside the 312dp the detail screen gives the section.
 private val ARROW_METHOD_WIDTH = 44.dp
 
-// Fixed minimum leaf width so the Eevee tray never ends on a leaf boundary: the next leaf peeks.
+// Minimum tray leaf width; trayLeafWidth sizes leaves from it so the Eevee tray never ends on a leaf boundary.
 private val LEAF_WIDTH = 80.dp
+
+private val WHITESPACE = Regex("\\s+")
 
 // Keeps the last of many branches (e.g. Eevee) within STAT_FILL_MS + 300ms of the section starting.
 private const val MAX_STAGGER_MS = 300
@@ -142,26 +148,29 @@ fun EvolutionChainSection(
             ChainStages(chain.prefix, firstOrder = 0, currentId, onPokemonClick, Modifier, leadingArrow = false)
             if (chain.branches.all { it.size == 1 }) {
                 ArrowWithMethod(methods = emptyList())
-                ScrollingRow(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(MaterialTheme.shapes.medium)
-                        // SectionCard is surfaceVariant already, so the tray steps to surface.
-                        .background(MaterialTheme.colorScheme.surface),
-                    horizontalArrangement = Arrangement.spacedBy(spacing.xs),
-                    verticalAlignment = Alignment.Bottom,
-                    contentPadding = spacing.xs,
-                ) { markCurrent ->
-                    chain.branches.forEachIndexed { index, branch ->
-                        val node = branch.first()
-                        val isCurrent = node.id == currentId
-                        TrayLeaf(
-                            node = node,
-                            isCurrent = isCurrent,
-                            order = chain.prefix.size + index,
-                            onClick = { onPokemonClick(node.id.toString(), node.name) },
-                            modifier = if (isCurrent) markCurrent else Modifier,
-                        )
+                BoxWithConstraints(modifier = Modifier.weight(1f)) {
+                    val leafWidth = trayLeafWidth(trayWidth = maxWidth, padding = spacing.xs, gap = spacing.xs)
+                    ScrollingRow(
+                        modifier = Modifier
+                            .clip(MaterialTheme.shapes.medium)
+                            // SectionCard is surfaceVariant already, so the tray steps to surface.
+                            .background(MaterialTheme.colorScheme.surface),
+                        horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+                        verticalAlignment = Alignment.Bottom,
+                        contentPadding = spacing.xs,
+                    ) { markCurrent ->
+                        chain.branches.forEachIndexed { index, branch ->
+                            val node = branch.first()
+                            val isCurrent = node.id == currentId
+                            TrayLeaf(
+                                node = node,
+                                isCurrent = isCurrent,
+                                order = chain.prefix.size + index,
+                                onClick = { onPokemonClick(node.id.toString(), node.name) },
+                                leafWidth = leafWidth,
+                                modifier = if (isCurrent) markCurrent else Modifier,
+                            )
+                        }
                     }
                 }
             } else {
@@ -251,8 +260,18 @@ private fun ArrowWithMethod(methods: List<EvolutionMethod>) {
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
         )
-        if (summary != null) MethodText(text = summary, modifier = Modifier.widthIn(max = ARROW_METHOD_WIDTH))
+        if (summary != null) MethodText(text = summary, maxWidth = ARROW_METHOD_WIDTH)
     }
+}
+
+/**
+ * Leaf width that puts the centre of one leaf on the tray's end edge, so the next leaf is always partly visible.
+ * [LEAF_WIDTH] is the minimum; leaves grow (up to about 1.67x) to absorb the remainder.
+ */
+private fun trayLeafWidth(trayWidth: Dp, padding: Dp, gap: Dp): Dp {
+    val usable = trayWidth - padding
+    val full = ((usable - LEAF_WIDTH / 2) / (LEAF_WIDTH + gap)).toInt().coerceAtLeast(1)
+    return (usable - gap * full) / (full + 0.5f)
 }
 
 @Composable
@@ -261,27 +280,44 @@ private fun TrayLeaf(
     isCurrent: Boolean,
     order: Int,
     onClick: () -> Unit,
+    leafWidth: Dp,
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = modifier.widthIn(min = LEAF_WIDTH),
+        modifier = modifier.widthIn(min = leafWidth),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.xxs),
     ) {
-        methodSummary(node.methods)?.let { MethodText(text = it, modifier = Modifier.widthIn(max = LEAF_WIDTH)) }
+        methodSummary(node.methods)?.let { MethodText(text = it, maxWidth = LEAF_WIDTH) }
         EvolutionStage(node = node, isCurrent = isCurrent, order = order, onClick = onClick)
     }
 }
 
+/**
+ * Wraps at [maxWidth] but is never narrower than its widest word, so lines break only between words
+ * and large text widens the (scrolling) row instead.
+ */
 // The stage's contentDescription already reads every method, so TalkBack skips this text.
 @Composable
-private fun MethodText(text: String, modifier: Modifier = Modifier) = Text(
-    text = text,
-    style = MaterialTheme.typography.labelSmall,
-    color = MaterialTheme.colorScheme.onSurfaceVariant,
-    textAlign = TextAlign.Center,
-    modifier = modifier.semantics { hideFromAccessibility() },
-)
+private fun MethodText(text: String, maxWidth: Dp, modifier: Modifier = Modifier) {
+    val style = MaterialTheme.typography.labelSmall
+    val measurer = rememberTextMeasurer()
+    val widestWord = remember(text, style, measurer) {
+        text.split(WHITESPACE).filter { it.isNotEmpty() }.maxOfOrNull { measurer.measure(it, style).size.width } ?: 0
+    }
+    Text(
+        text = text,
+        style = style,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        modifier = modifier
+            .layout { measurable, _ ->
+                val placeable = measurable.measure(Constraints(maxWidth = maxOf(maxWidth.roundToPx(), widestWord)))
+                layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+            }
+            .semantics { hideFromAccessibility() },
+    )
+}
 
 @Composable
 private fun EvolutionStage(

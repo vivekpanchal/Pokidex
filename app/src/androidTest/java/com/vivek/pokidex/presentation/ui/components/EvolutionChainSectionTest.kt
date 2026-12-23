@@ -1,11 +1,16 @@
 package com.vivek.pokidex.presentation.ui.components
 
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalDensity
@@ -27,6 +32,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -36,6 +42,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.vivek.pokidex.domain.model.EvolutionMethod
 import com.vivek.pokidex.domain.model.EvolutionNode
 import com.vivek.pokidex.presentation.ui.theme.PokidexTheme
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -50,6 +57,12 @@ private const val LAST_STAGE_DEADLINE_MS = 1_000L
 
 // 360dp phone minus screen padding s (2 * 8) and SectionCard padding m (2 * 16).
 private val SECTION_WIDTH = 312.dp
+
+// Tray leaf spacing (spacing.xs).
+private val TRAY_GAP = 4.dp
+
+// The leaf that crosses the tray end must have its centre this close to it, as a fraction of the leaf width.
+private const val PEEK_TOLERANCE = 0.25f
 
 // Rounding slack for comparing float bounds.
 private const val EPSILON_PX = 1f
@@ -189,6 +202,24 @@ class EvolutionChainSectionTest {
             rule.waitForIdle()
             assertInside(name, bounds(label(name)), 0f, width)
         }
+    }
+
+    // Eevee at the given section width: base first, leaves in order, and a leaf centred on the tray end.
+    private fun assertTrayPeeksNextStage(sectionWidth: Dp) {
+        val base = bounds(label("Eevee"))
+        val leaves = eeveelutions.map { bounds(stage(it)) }
+        assertTrue("Base is not at the start at $sectionWidth", leaves.all { base.right <= it.left })
+        assertTrue("Tray out of order at $sectionWidth", leaves.zipWithNext().all { (a, b) -> a.right <= b.left })
+        val trayEnd = px(sectionWidth)
+        val crossing = leaves.firstOrNull { it.left < trayEnd && it.right > trayEnd }
+        assertTrue("No tray stage crosses the tray end at $sectionWidth", crossing != null)
+        // Stage bounds sit centred in their leaf, so the leaf width is the stage pitch minus the gap.
+        val leafWidth = leaves[1].center.x - leaves[0].center.x - px(TRAY_GAP)
+        val offset = abs(crossing?.center?.x?.minus(trayEnd) ?: Float.MAX_VALUE)
+        assertTrue(
+            "Leaf centre is $offset px from the tray end at $sectionWidth, leaf width $leafWidth",
+            offset <= PEEK_TOLERANCE * leafWidth,
+        )
     }
 
     @Test
@@ -383,16 +414,68 @@ class EvolutionChainSectionTest {
         assertEveryStageReachable(listOf("Wurmple", "Silcoon", "Beautifly", "Cascoon", "Dustox"))
     }
 
+    // Only method labels expose GetTextLayoutResult: stage names sit under clearAndSetSemantics.
+    @Test
+    fun atFontScale2_methodLabelsBreakOnlyBetweenWords() {
+        rule.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 2f)) {
+                PokidexTheme {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        listOf(charmander, eevee, wurmple).forEach {
+                            EvolutionChainSection(root = it, currentId = it.id, onPokemonClick = { _, _ -> })
+                        }
+                    }
+                }
+            }
+        }
+        rule.mainClock.advanceTimeBy(STAGE_SETTLE_MS)
+        rule.waitForIdle()
+
+        val labels = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult))
+            .fetchSemanticsNodes()
+        assertTrue("No method labels found", labels.isNotEmpty())
+        labels.forEach { node ->
+            val results = mutableListOf<TextLayoutResult>()
+            node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+            val layout = results.single()
+            val text = layout.layoutInput.text.text
+            (0 until layout.lineCount - 1).forEach { line ->
+                val last = text[layout.getLineEnd(line) - 1]
+                assertTrue(
+                    "\"$text\" breaks inside a word at line $line",
+                    last == ' ' || last == '\n',
+                )
+            }
+        }
+    }
+
     @Test
     fun eevee_trayStartsAfterBaseAndPeeksNextStage() {
-        setSection(eevee, width = SECTION_WIDTH)
+        var sectionWidth by mutableStateOf(SECTION_WIDTH)
+        rule.setContent {
+            PokidexTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    // The horizontal scroll lifts the window's width cap so wide sections keep their size.
+                    Row(Modifier.horizontalScroll(rememberScrollState())) {
+                        EvolutionChainSection(
+                            root = eevee,
+                            currentId = eevee.id,
+                            onPokemonClick = { _, _ -> },
+                            modifier = Modifier.width(sectionWidth),
+                        )
+                    }
+                }
+            }
+        }
+        rule.mainClock.advanceTimeBy(STAGE_SETTLE_MS)
+        rule.waitForIdle()
 
-        val base = bounds(label("Eevee"))
-        val leaves = eeveelutions.map { bounds(stage(it)) }
-        assertTrue("Base is not at the start", leaves.all { base.right <= it.left })
-        assertTrue("Tray out of order", leaves.zipWithNext().all { (a, b) -> a.right <= b.left })
-        val trayEnd = px(SECTION_WIDTH)
-        assertTrue("No tray stage crosses the tray end", leaves.any { it.left < trayEnd && it.right > trayEnd })
+        ((280..600 step 4).map { it.dp } + 363.dp).forEach { width ->
+            sectionWidth = width
+            rule.waitForIdle()
+            assertTrayPeeksNextStage(width)
+        }
     }
 
     @Test

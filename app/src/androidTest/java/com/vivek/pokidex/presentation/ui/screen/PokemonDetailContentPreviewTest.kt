@@ -3,8 +3,11 @@ package com.vivek.pokidex.presentation.ui.screen
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -144,8 +147,14 @@ class PokemonDetailContentPreviewTest {
         rule.waitForIdle()
 
         // Pikachu (id 25) is the Pokemon on screen, so only Pichu and Raichu are tappable.
-        rule.onNode(hasClickAction() and hasContentDescription("Raichu", substring = true))
+        val raichu = hasClickAction() and hasContentDescription("Raichu", substring = true)
+        // performScrollTo on a stage scrolls only the inner row; bring the row itself into view on the screen first.
+        rule.onNode(
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange) and hasAnyDescendant(raichu),
+        ).performScrollTo()
+        rule.onNode(raichu)
             .performScrollTo()
+            .assertIsDisplayed()
             .performClick()
         assertEquals("26" to "raichu", clicked)
     }
