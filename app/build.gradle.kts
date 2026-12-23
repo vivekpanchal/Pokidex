@@ -118,6 +118,8 @@ dependencies {
 
     //Testing Libs
     testImplementation(libs.junit)
+    // shortcut: literal coordinate (kept in :app scope); move to libs.versions.toml next to coroutinesVersion.
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))

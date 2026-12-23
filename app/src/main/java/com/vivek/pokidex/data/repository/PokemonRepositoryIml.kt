@@ -5,6 +5,7 @@ import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import com.vivek.pokidex.data.remote.ApiService
 import com.vivek.pokidex.data.remote.PokemonPagingSource
+import com.vivek.pokidex.data.remote.models.PokemonDetailResponse
 import com.vivek.pokidex.data.remote.models.PokemonItem
 import com.vivek.pokidex.domain.repository.PokemonRepository
 import kotlinx.coroutines.flow.Flow
@@ -26,9 +27,6 @@ class PokemonRepositoryIml @Inject constructor(
         ).flow
     }
 
-//    override suspend fun getPokemonDetail(pokemonId: String): Pokemon? {
-//        return database.pokemonDao().getPokemonById(pokemonId)?.toDomainModel()
-//    }
-
-
+    override suspend fun getPokemonDetail(id: String): PokemonDetailResponse =
+        apiService.getPokemonDetail(id)
 }

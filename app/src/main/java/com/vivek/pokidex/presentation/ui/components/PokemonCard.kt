@@ -1,5 +1,10 @@
 package com.vivek.pokidex.presentation.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -31,15 +36,18 @@ private val CardShape = RoundedCornerShape(16.dp)
 private val NameShape = RoundedCornerShape(8.dp)
 
 // gradient and nameBackground come from the grid so each lazy item skips theme lookups
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun PokemonCard(
     pokemon: PokemonItem,
     gradient: Brush,
     nameBackground: Color,
-    onClick: (String) -> Unit
-) {
+    sharedTransitionScope: SharedTransitionScope,
+    animatedVisibilityScope: AnimatedVisibilityScope,
+    onClick: () -> Unit
+) = with(sharedTransitionScope) {
     Card(
-        onClick = { onClick(pokemon.name) },
+        onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(1f),
@@ -52,24 +60,30 @@ fun PokemonCard(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            // Pokémon Image
             AsyncImage(
                 model = pokemon.imageUrl,
                 contentDescription = pokemon.name,
                 modifier = Modifier
+                    .sharedElement(
+                        rememberSharedContentState(key = "image-${pokemon.id}"),
+                        animatedVisibilityScope
+                    )
                     .size(100.dp)
                     .clip(CircleShape)
                     .padding(8.dp),
                 contentScale = ContentScale.Fit
             )
 
-            // Pokémon Name
             Text(
                 text = pokemon.name.replaceFirstChar { it.uppercase() },
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier
                     .padding(top = 8.dp)
+                    .sharedBounds(
+                        rememberSharedContentState(key = "name-${pokemon.id}"),
+                        animatedVisibilityScope
+                    )
                     .background(nameBackground, NameShape)
                     .padding(horizontal = 12.dp, vertical = 4.dp),
                 color = Color.White,
@@ -80,21 +94,23 @@ fun PokemonCard(
 }
 
 
-
-
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 @Preview(showBackground = true)
 fun PokemonCardPreview() {
-    // Sample data for the preview
     val pokemon = PokemonItem(
         name = "Bulbasaur",
         url = "https://pokeapi.co/api/v2/pokemon/1/"
     )
-    PokemonCard(
-        pokemon = pokemon,
-        gradient = Brush.linearGradient(listOf(Color.DarkGray, Color.Gray)),
-        nameBackground = Color.DarkGray
-    ) {
-
+    SharedTransitionLayout {
+        AnimatedVisibility(visible = true) {
+            PokemonCard(
+                pokemon = pokemon,
+                gradient = Brush.linearGradient(listOf(Color.DarkGray, Color.Gray)),
+                nameBackground = Color.DarkGray,
+                sharedTransitionScope = this@SharedTransitionLayout,
+                animatedVisibilityScope = this
+            ) {}
+        }
     }
 }

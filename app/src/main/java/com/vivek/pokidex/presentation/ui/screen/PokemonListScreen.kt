@@ -1,5 +1,8 @@
 package com.vivek.pokidex.presentation.ui.screen
 
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,7 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.paging.LoadState
@@ -32,14 +34,18 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemContentType
 import androidx.paging.compose.itemKey
 import com.vivek.pokidex.R
+import com.vivek.pokidex.data.remote.models.PokemonItem
 import com.vivek.pokidex.presentation.ui.components.PokemonCard
 import com.vivek.pokidex.presentation.viewModel.PokemonViewModel
 
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun PokemonListScreen(
+    sharedTransitionScope: SharedTransitionScope,
+    animatedVisibilityScope: AnimatedVisibilityScope,
     viewModel: PokemonViewModel = hiltViewModel(),
-    onCardClick: (String) -> Unit
+    onCardClick: (PokemonItem) -> Unit
 ) {
     val pokemonList = viewModel.pokemonList.collectAsLazyPagingItems()
     val colorScheme = MaterialTheme.colorScheme
@@ -54,7 +60,7 @@ fun PokemonListScreen(
             Spacer(modifier = Modifier.size(20.dp))
 
             Image(
-                painter = painterResource(id = R.drawable.pokemon_logo), // Replace with your icon
+                painter = painterResource(id = R.drawable.pokemon_logo),
                 contentDescription = "App Logo",
                 modifier = Modifier
                     .size(100.dp)
@@ -98,8 +104,14 @@ fun PokemonListScreen(
                             contentType = pokemonList.itemContentType { "pokemon" }
                         ) { idx ->
                             pokemonList[idx]?.let { pokemon ->
-                                PokemonCard(pokemon, cardGradient, nameBackground) {
-                                    //  onCardClick(pokemon.name)
+                                PokemonCard(
+                                    pokemon = pokemon,
+                                    gradient = cardGradient,
+                                    nameBackground = nameBackground,
+                                    sharedTransitionScope = sharedTransitionScope,
+                                    animatedVisibilityScope = animatedVisibilityScope
+                                ) {
+                                    onCardClick(pokemon)
                                 }
                             }
                         }
@@ -144,12 +156,4 @@ fun PokemonListScreen(
             }
         }
     }
-}
-
-
-//preview
-@Preview
-@Composable
-fun PokemonListScreenPreview() {
-    PokemonListScreen {}
 }
