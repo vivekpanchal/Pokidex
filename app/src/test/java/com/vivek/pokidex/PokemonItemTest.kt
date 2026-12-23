@@ -1,9 +1,9 @@
 package com.vivek.pokidex
 
 import com.vivek.pokidex.data.remote.models.PokemonItem
+import com.vivek.pokidex.data.remote.models.artworkUrl
 import com.vivek.pokidex.data.remote.models.spriteUrl
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PokemonItemTest {
@@ -21,20 +21,27 @@ class PokemonItemTest {
     }
 
     @Test
-    fun `imageUrl ends with the sprite path for the id`() {
-        assertTrue(bulbasaur.imageUrl, bulbasaur.imageUrl.endsWith("/pokemon/1.png"))
+    fun `artworkUrl points at the official artwork for the id`() {
+        assertEquals(
+            "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/1.png",
+            artworkUrl("1"),
+        )
     }
 
     @Test
-    fun `imageUrl is built by spriteUrl`() {
-        assertEquals(spriteUrl(bulbasaur.id), bulbasaur.imageUrl)
+    fun `imageUrl is the official artwork url`() {
+        assertEquals(artworkUrl(bulbasaur.id), bulbasaur.imageUrl)
+        assertEquals(
+            "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/1.png",
+            bulbasaur.imageUrl,
+        )
     }
 
     @Test
-    fun `imageUrl is unchanged from the previous list screen url`() {
+    fun `spriteUrl still builds the small sprite url`() {
         assertEquals(
             "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/1.png",
-            bulbasaur.imageUrl
+            spriteUrl("1"),
         )
     }
 }

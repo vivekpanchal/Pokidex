@@ -1,3 +1,79 @@
 <resources>
     <string name="app_name">Pokidex</string>
+    <string name="app_title">Pokédex</string>
+    <string name="app_logo_description">Pokédex logo</string>
+
+    <!-- Common -->
+    <string name="retry">Retry</string>
+    <string name="back">Back</string>
+    <string name="scanning">Scanning…</string>
+    <string name="artwork_description">%1$s artwork</string>
+    <string name="dex_number_description">Number %1$s</string>
+
+    <!-- Search -->
+    <string name="search_hint">Search name or number</string>
+    <string name="search_clear">Clear search</string>
+
+    <!-- List -->
+    <string name="list_empty_title">No Pokémon found</string>
+    <string name="list_empty_body">The Pokédex came back empty.</string>
+    <string name="list_no_match_title">No match</string>
+    <string name="list_no_match">No Pokémon match “%1$s”.</string>
+    <string name="list_error_title">Couldn’t reach the Pokédex</string>
+    <string name="list_error_body">Check your connection and try again.</string>
+    <string name="list_append_error">Couldn’t load more Pokémon.</string>
+
+    <!-- Detail -->
+    <string name="detail_error_title">Couldn’t load this Pokémon</string>
+    <string name="detail_error_body">Check your connection and try again.</string>
+    <string name="height_label">Height</string>
+    <string name="weight_label">Weight</string>
+    <string name="height_format">%1$.1f m</string>
+    <string name="weight_format">%1$.1f kg</string>
+    <string name="abilities_heading">Abilities</string>
+    <string name="ability_hidden">Hidden ability</string>
+    <string name="base_stats_heading">Base stats</string>
+    <string name="stat_hp">HP</string>
+    <string name="stat_attack">Attack</string>
+    <string name="stat_defense">Defense</string>
+    <string name="stat_special_attack">Sp. Atk</string>
+    <string name="stat_special_defense">Sp. Def</string>
+    <string name="stat_speed">Speed</string>
+    <string name="stat_semantics">%1$s %2$d of %3$d</string>
+
+    <!-- Entry -->
+    <string name="entry_heading">Pokédex entry</string>
+    <string name="category_heading">Category</string>
+    <string name="entry_error">Couldn’t load the Pokédex entry.</string>
+
+    <!-- Matchups -->
+    <string name="matchup_weak_heading">Weak to</string>
+    <string name="matchup_resist_heading">Resists</string>
+    <string name="matchup_immune_heading">Immune to</string>
+    <string name="multiplier_double">2×</string>
+    <string name="multiplier_quadruple">4×</string>
+    <string name="multiplier_half">½×</string>
+    <string name="multiplier_quarter">¼×</string>
+    <string name="multiplier_zero">0×</string>
+    <string name="matchup_no_weaknesses">No weaknesses</string>
+    <string name="matchups_error">Couldn’t load type matchups.</string>
+
+    <!-- Evolution -->
+    <string name="evolution_heading">Evolution</string>
+    <string name="evolution_none">Does not evolve</string>
+    <string name="evolution_error">Couldn’t load the evolution chain.</string>
+    <string name="evo_level">Level %1$d</string>
+    <string name="evo_use_item">Use %1$s</string>
+    <string name="evo_trade">Trade</string>
+    <string name="evo_trade_holding">Trade holding %1$s</string>
+    <string name="evo_trade_for">Trade for %1$s</string>
+    <string name="evo_high_friendship">High friendship</string>
+    <string name="evo_high_affection">High affection</string>
+    <string name="evo_knows_move">Knows %1$s</string>
+    <string name="evo_knows_move_type">Knows a %1$s move</string>
+    <string name="evo_location">At %1$s</string>
+    <string name="evo_day">During the day</string>
+    <string name="evo_night">At night</string>
+    <string name="evo_level_up">Level up</string>
+    <string name="evo_other">Other: %1$s</string>
 </resources>

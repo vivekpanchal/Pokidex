@@ -5,8 +5,11 @@ import com.squareup.moshi.JsonClass
 
 private const val SPRITE_BASE_URL =
     "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon"
+private const val ARTWORK_BASE_URL = "$SPRITE_BASE_URL/other/official-artwork"
 
 fun spriteUrl(id: String): String = "$SPRITE_BASE_URL/$id.png"
+
+fun artworkUrl(id: String): String = "$ARTWORK_BASE_URL/$id.png"
 
 @JsonClass(generateAdapter = true)
 data class PokemonResponse(
@@ -24,8 +27,8 @@ data class PokemonItem(
     val url: String
 ) {
     // Getters (no backing field) so Moshi ignores them.
-    val id: String get() = url.trimEnd('/').substringAfterLast('/')
-    val imageUrl: String get() = spriteUrl(id)
+    val id: String get() = idFromUrl(url)
+    val imageUrl: String get() = artworkUrl(id)
 }
 
 @JsonClass(generateAdapter = true)
