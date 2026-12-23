@@ -1,6 +1,7 @@
 package com.vivek.pokidex.presentation.viewModel
 
 import com.vivek.pokidex.data.remote.models.PokemonDetailResponse
+import com.vivek.pokidex.domain.model.EvolutionNode
 import com.vivek.pokidex.domain.model.SpeciesInfo
 import com.vivek.pokidex.domain.model.TypeMatchups
 
@@ -15,4 +16,5 @@ data class DetailUiState(
     val detail: SectionState<PokemonDetailResponse> = SectionState.Loading,
     val species: SectionState<SpeciesInfo> = SectionState.Loading,
     val matchups: SectionState<TypeMatchups> = SectionState.Loading,
+    val evolution: SectionState<EvolutionNode> = SectionState.Loading,
 )

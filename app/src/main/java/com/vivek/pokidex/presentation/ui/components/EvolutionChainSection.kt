@@ -28,9 +28,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -48,6 +50,9 @@ import kotlinx.coroutines.delay
 
 private val ARTWORK_SIZE = 72.dp
 private val STAGE_MAX_WIDTH = 160.dp
+
+// Keeps the last of many branches (e.g. Eevee) within STAT_FILL_MS + 300ms of the section starting.
+private const val MAX_STAGGER_MS = 300
 
 /**
  * Evolution tree rooted at [root]. Branches (e.g. Eevee) wrap in a [FlowRow] under their parent.
@@ -129,6 +134,8 @@ private fun EvolutionStage(
     // TalkBack: "Vaporeon, Number 134, Use Water Stone".
     val description = (listOf(name, stringResource(R.string.dex_number_description, node.id.toString())) + methods)
         .joinToString(", ")
+    val openLabel = stringResource(R.string.evolution_open, name)
+    val currentLabel = stringResource(R.string.evolution_current)
 
     val animate = rememberAnimationsEnabled() && !LocalInspectionMode.current
     val progress = remember { Animatable(if (animate) 0f else 1f) }
@@ -137,7 +144,7 @@ private fun EvolutionStage(
             progress.snapTo(1f)
             return@LaunchedEffect
         }
-        delay((Motion.STAT_FILL_MS + order * Motion.CHIP_STAGGER_MS).toLong())
+        delay((Motion.STAT_FILL_MS + minOf(order * Motion.CHIP_STAGGER_MS, MAX_STAGGER_MS)).toLong())
         progress.animateTo(
             1f,
             spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
@@ -167,10 +174,19 @@ private fun EvolutionStage(
                 .widthIn(min = spacing.touchTarget, max = STAGE_MAX_WIDTH)
                 .clip(shape)
                 .background(if (isCurrent) colors.primaryContainer else Color.Transparent, shape)
-                .then(if (isCurrent) Modifier else Modifier.clickable(onClick = onClick))
+                .then(
+                    if (isCurrent) {
+                        Modifier
+                    } else {
+                        Modifier.clickable(onClickLabel = openLabel, role = Role.Button, onClick = onClick)
+                    },
+                )
                 .clearAndSetSemantics {
                     contentDescription = description
-                    if (isCurrent) selected = true
+                    if (isCurrent) {
+                        selected = true
+                        stateDescription = currentLabel
+                    }
                 }
                 .padding(spacing.s),
             horizontalAlignment = Alignment.CenterHorizontally,

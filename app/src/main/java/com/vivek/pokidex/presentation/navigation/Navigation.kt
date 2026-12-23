@@ -64,7 +64,11 @@ fun Navigation(navController: NavHostController, modifier: Modifier = Modifier) 
                         name = backStackEntry.arguments?.getString("name").orEmpty(),
                         sharedTransitionScope = this@SharedTransitionLayout,
                         animatedVisibilityScope = this,
-                        onBack = { navController.popBackStack() }
+                        onBack = { navController.popBackStack() },
+                        // Pushed on top (no popUpTo), so Back returns to the previous detail.
+                        onPokemonClick = { id, name ->
+                            navController.navigate(Screen.PokemonDetail.createRoute(id, name))
+                        },
                     )
                 }
             }

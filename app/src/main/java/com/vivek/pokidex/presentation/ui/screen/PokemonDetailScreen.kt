@@ -42,10 +42,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -61,11 +64,15 @@ import com.vivek.pokidex.data.remote.models.artworkUrl
 import com.vivek.pokidex.data.remote.models.displayName
 import com.vivek.pokidex.data.remote.models.formatDexNumber
 import com.vivek.pokidex.data.remote.models.heightMetres
+import com.vivek.pokidex.data.remote.models.idFromUrl
 import com.vivek.pokidex.data.remote.models.sortedTypes
 import com.vivek.pokidex.data.remote.models.statLabelRes
 import com.vivek.pokidex.data.remote.models.weightKg
+import com.vivek.pokidex.domain.model.EvolutionMethod
+import com.vivek.pokidex.domain.model.EvolutionNode
 import com.vivek.pokidex.domain.model.SpeciesInfo
 import com.vivek.pokidex.domain.model.TypeMatchups
+import com.vivek.pokidex.presentation.ui.components.EvolutionChainSection
 import com.vivek.pokidex.presentation.ui.components.LoadingIndicator
 import com.vivek.pokidex.presentation.ui.components.PokedexShell
 import com.vivek.pokidex.presentation.ui.components.PokemonArtwork
@@ -78,6 +85,7 @@ import com.vivek.pokidex.presentation.ui.components.TypewriterText
 import com.vivek.pokidex.presentation.ui.theme.Motion
 import com.vivek.pokidex.presentation.ui.theme.PokemonType
 import com.vivek.pokidex.presentation.ui.theme.PokidexTheme
+import com.vivek.pokidex.presentation.ui.theme.ShellRedDark
 import com.vivek.pokidex.presentation.ui.theme.spacing
 import com.vivek.pokidex.presentation.viewModel.DetailUiState
 import com.vivek.pokidex.presentation.viewModel.PokemonDetailViewModel
@@ -93,6 +101,7 @@ fun PokemonDetailScreen(
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope,
     onBack: () -> Unit,
+    onPokemonClick: (id: String, name: String) -> Unit,
     viewModel: PokemonDetailViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
@@ -103,7 +112,9 @@ fun PokemonDetailScreen(
         onRetry = viewModel::retry,
         onRetrySpecies = viewModel::retrySpecies,
         onRetryMatchups = viewModel::retryMatchups,
+        onRetryEvolution = viewModel::retryEvolution,
         onBack = onBack,
+        onPokemonClick = onPokemonClick,
         sharedTransitionScope = sharedTransitionScope,
         animatedVisibilityScope = animatedVisibilityScope,
     )
@@ -122,7 +133,9 @@ fun PokemonDetailContent(
     onRetry: () -> Unit,
     onRetrySpecies: () -> Unit,
     onRetryMatchups: () -> Unit,
+    onRetryEvolution: () -> Unit,
     onBack: () -> Unit,
+    onPokemonClick: (id: String, name: String) -> Unit,
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope,
     modifier: Modifier = Modifier,
@@ -136,7 +149,11 @@ fun PokemonDetailContent(
     // Not saved: after rotation the end state shows without replaying the intro animations.
     var playIntro by remember { mutableStateOf(false) }
     val loading = state.detail is SectionState.Loading ||
-        detail != null && (state.species is SectionState.Loading || state.matchups is SectionState.Loading)
+        detail != null && (
+            state.species is SectionState.Loading ||
+                state.matchups is SectionState.Loading ||
+                state.evolution is SectionState.Loading
+            )
 
     PokedexShell(
         title = stringResource(R.string.app_title),
@@ -180,9 +197,12 @@ fun PokemonDetailContent(
                         detail = section.data,
                         species = state.species,
                         matchups = state.matchups,
+                        evolution = state.evolution,
                         playIntro = playIntro,
                         onRetrySpecies = onRetrySpecies,
                         onRetryMatchups = onRetryMatchups,
+                        onRetryEvolution = onRetryEvolution,
+                        onPokemonClick = onPokemonClick,
                     )
                 }
             }
@@ -250,9 +270,12 @@ private fun DetailBody(
     detail: PokemonDetailResponse,
     species: SectionState<SpeciesInfo>,
     matchups: SectionState<TypeMatchups>,
+    evolution: SectionState<EvolutionNode>,
     playIntro: Boolean,
     onRetrySpecies: () -> Unit,
     onRetryMatchups: () -> Unit,
+    onRetryEvolution: () -> Unit,
+    onPokemonClick: (id: String, name: String) -> Unit,
 ) {
     val spacing = MaterialTheme.spacing
     val types = detail.types.sortedTypes().map { PokemonType.fromApiName(it.type.name) }
@@ -273,16 +296,23 @@ private fun DetailBody(
     SectionCard {
         when (matchups) {
             SectionState.Loading -> SectionLoading()
-            SectionState.Error -> StatusMessage(
-                title = stringResource(R.string.matchups_error),
-                body = stringResource(R.string.detail_error_body),
-                onRetry = onRetryMatchups,
-                compact = true,
-            )
+            SectionState.Error -> SectionError(stringResource(R.string.matchups_error), onRetryMatchups)
             is SectionState.Success -> TypeMatchupSection(matchups.data)
         }
     }
     StatsCard(detail.stats, accent = types.firstOrNull() ?: PokemonType.UNKNOWN, playIntro = playIntro)
+    SectionCard(heading = stringResource(R.string.evolution_heading)) {
+        when (evolution) {
+            SectionState.Loading -> SectionLoading()
+            SectionState.Error -> SectionError(stringResource(R.string.evolution_error), onRetryEvolution)
+            is SectionState.Success -> EvolutionChainSection(
+                root = evolution.data,
+                // Chain nodes carry species ids; forms (e.g. megas) map back to their species.
+                currentId = detail.species?.url?.let { idFromUrl(it).toIntOrNull() } ?: detail.id,
+                onPokemonClick = onPokemonClick,
+            )
+        }
+    }
 }
 
 @Composable
@@ -290,12 +320,7 @@ private fun EntryCard(species: SectionState<SpeciesInfo>, playIntro: Boolean, on
     SectionCard(heading = stringResource(R.string.entry_heading)) {
         when (species) {
             SectionState.Loading -> SectionLoading()
-            SectionState.Error -> StatusMessage(
-                title = stringResource(R.string.entry_error),
-                body = stringResource(R.string.detail_error_body),
-                onRetry = onRetry,
-                compact = true,
-            )
+            SectionState.Error -> SectionError(stringResource(R.string.entry_error), onRetry)
             is SectionState.Success -> {
                 val info = species.data
                 if (info.genus.isNotEmpty()) {
@@ -434,6 +459,23 @@ private fun SectionLoading() {
     Text(stringResource(R.string.scanning), style = MaterialTheme.typography.bodyMedium)
 }
 
+/** Compact section error inside a [SectionCard]; announced once and its Retry keeps AA contrast. */
+@Composable
+private fun SectionError(title: String, onRetry: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    // Light primary (ShellRed) on light surfaceVariant is ~4.1:1; ShellRedDark is ~6.8:1. Dark theme already passes.
+    val retryColors = if (colors.surfaceVariant.luminance() > 0.5f) colors.copy(primary = ShellRedDark) else colors
+    MaterialTheme(colorScheme = retryColors) {
+        StatusMessage(
+            title = title,
+            body = stringResource(R.string.detail_error_body),
+            onRetry = onRetry,
+            compact = true,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+    }
+}
+
 private val previewDetail = PokemonDetailResponse(
     id = 1,
     name = "bulbasaur",
@@ -457,6 +499,22 @@ private val previewDetail = PokemonDetailResponse(
     ),
 )
 
+private val previewEvolution = EvolutionNode(
+    id = 1,
+    name = "bulbasaur",
+    methods = emptyList(),
+    children = listOf(
+        EvolutionNode(
+            id = 2,
+            name = "ivysaur",
+            methods = listOf(EvolutionMethod.Level(16)),
+            children = listOf(
+                EvolutionNode(id = 3, name = "venusaur", methods = listOf(EvolutionMethod.Level(32)), children = emptyList()),
+            ),
+        ),
+    ),
+)
+
 private val previewState = DetailUiState(
     detail = SectionState.Success(previewDetail),
     species = SectionState.Success(
@@ -473,6 +531,7 @@ private val previewState = DetailUiState(
             immune = emptyList(),
         ),
     ),
+    evolution = SectionState.Success(previewEvolution),
 )
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -491,7 +550,9 @@ fun PokemonDetailContentPreview() {
                     onRetry = {},
                     onRetrySpecies = {},
                     onRetryMatchups = {},
+                    onRetryEvolution = {},
                     onBack = {},
+                    onPokemonClick = { _, _ -> },
                     sharedTransitionScope = this@SharedTransitionLayout,
                     animatedVisibilityScope = this,
                 )
@@ -510,11 +571,17 @@ private fun PokemonDetailSectionErrorPreview() {
                 PokemonDetailContent(
                     id = "1",
                     name = "bulbasaur",
-                    state = previewState.copy(species = SectionState.Error, matchups = SectionState.Error),
+                    state = previewState.copy(
+                        species = SectionState.Error,
+                        matchups = SectionState.Error,
+                        evolution = SectionState.Error,
+                    ),
                     onRetry = {},
                     onRetrySpecies = {},
                     onRetryMatchups = {},
+                    onRetryEvolution = {},
                     onBack = {},
+                    onPokemonClick = { _, _ -> },
                     sharedTransitionScope = this@SharedTransitionLayout,
                     animatedVisibilityScope = this,
                 )
@@ -537,7 +604,9 @@ private fun PokemonDetailErrorPreview() {
                     onRetry = {},
                     onRetrySpecies = {},
                     onRetryMatchups = {},
+                    onRetryEvolution = {},
                     onBack = {},
+                    onPokemonClick = { _, _ -> },
                     sharedTransitionScope = this@SharedTransitionLayout,
                     animatedVisibilityScope = this,
                 )

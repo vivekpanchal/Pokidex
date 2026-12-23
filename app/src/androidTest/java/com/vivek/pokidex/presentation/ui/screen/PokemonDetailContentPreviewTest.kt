@@ -5,6 +5,8 @@ import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -15,6 +17,8 @@ import com.vivek.pokidex.data.remote.models.NamedResource
 import com.vivek.pokidex.data.remote.models.PokemonDetailResponse
 import com.vivek.pokidex.data.remote.models.StatSlot
 import com.vivek.pokidex.data.remote.models.TypeSlot
+import com.vivek.pokidex.domain.model.EvolutionNode
+import com.vivek.pokidex.domain.model.SpeciesInfo
 import com.vivek.pokidex.domain.model.TypeMatchups
 import com.vivek.pokidex.presentation.ui.theme.PokidexTheme
 import com.vivek.pokidex.presentation.viewModel.DetailUiState
@@ -23,6 +27,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+
+// Long enough for the scan, intro and every evolution stage pop-in to finish.
+private const val SETTLE_MS = 5_000L
 
 @RunWith(AndroidJUnit4::class)
 class PokemonDetailContentPreviewTest {
@@ -45,7 +52,7 @@ class PokemonDetailContentPreviewTest {
     fun detailError_showsFullRetry_andKeepsNavArgName() {
         var retries = 0
         setContent(
-            DetailUiState(SectionState.Error, SectionState.Loading, SectionState.Loading),
+            DetailUiState(SectionState.Error, SectionState.Loading, SectionState.Loading, SectionState.Loading),
             onRetry = { retries++ },
         )
 
@@ -60,21 +67,87 @@ class PokemonDetailContentPreviewTest {
         var retries = 0
         var speciesRetries = 0
         var matchupRetries = 0
+        var evolutionRetries = 0
         setContent(
             DetailUiState(
                 detail = SectionState.Success(sampleDetail()),
                 species = SectionState.Error,
                 matchups = SectionState.Success(TypeMatchups(emptyList(), emptyList(), emptyList())),
+                // Loading keeps a single Retry on screen, so the species button is unambiguous.
+                evolution = SectionState.Loading,
             ),
             onRetry = { retries++ },
             onRetrySpecies = { speciesRetries++ },
             onRetryMatchups = { matchupRetries++ },
+            onRetryEvolution = { evolutionRetries++ },
         )
 
         rule.onNodeWithText("Retry").performScrollTo().performClick()
         assertEquals(1, speciesRetries)
         assertEquals(0, retries)
         assertEquals(0, matchupRetries)
+        assertEquals(0, evolutionRetries)
+    }
+
+    @Test
+    fun evolutionError_showsCompactRetry_thatOnlyRetriesEvolution() {
+        var retries = 0
+        var speciesRetries = 0
+        var matchupRetries = 0
+        var evolutionRetries = 0
+        setContent(
+            DetailUiState(
+                detail = SectionState.Success(sampleDetail()),
+                species = SectionState.Success(sampleSpecies()),
+                matchups = SectionState.Success(TypeMatchups(emptyList(), emptyList(), emptyList())),
+                evolution = SectionState.Error,
+            ),
+            onRetry = { retries++ },
+            onRetrySpecies = { speciesRetries++ },
+            onRetryMatchups = { matchupRetries++ },
+            onRetryEvolution = { evolutionRetries++ },
+        )
+
+        rule.onNodeWithText("Retry").performScrollTo().performClick()
+        assertEquals(1, evolutionRetries)
+        assertEquals(0, retries)
+        assertEquals(0, speciesRetries)
+        assertEquals(0, matchupRetries)
+    }
+
+    @Test
+    fun evolutionSuccess_tappingAStage_callsOnPokemonClick() {
+        var clicked: Pair<String, String>? = null
+        val chain = EvolutionNode(
+            id = 172,
+            name = "pichu",
+            methods = emptyList(),
+            children = listOf(
+                EvolutionNode(
+                    id = 25,
+                    name = "pikachu",
+                    methods = emptyList(),
+                    children = listOf(EvolutionNode(26, "raichu", emptyList(), emptyList())),
+                ),
+            ),
+        )
+        setContent(
+            DetailUiState(
+                detail = SectionState.Success(sampleDetail()),
+                species = SectionState.Success(sampleSpecies()),
+                matchups = SectionState.Success(TypeMatchups(emptyList(), emptyList(), emptyList())),
+                evolution = SectionState.Success(chain),
+            ),
+            onPokemonClick = { id, name -> clicked = id to name },
+        )
+        rule.mainClock.advanceTimeBy(SETTLE_MS)
+        rule.waitForIdle()
+
+        // Pikachu (id 25) is the Pokemon on screen, so only Pichu and Raichu are tappable.
+        rule.onNode(hasClickAction() and hasContentDescription("Raichu", substring = true))
+            .performScrollTo()
+            .performClick()
+        assertEquals("26" to "raichu", clicked)
     }
 
     @OptIn(ExperimentalSharedTransitionApi::class)
@@ -83,6 +156,8 @@ class PokemonDetailContentPreviewTest {
         onRetry: () -> Unit = {},
         onRetrySpecies: () -> Unit = {},
         onRetryMatchups: () -> Unit = {},
+        onRetryEvolution: () -> Unit = {},
+        onPokemonClick: (String, String) -> Unit = { _, _ -> },
     ) {
         rule.setContent {
             PokidexTheme {
@@ -95,7 +170,9 @@ class PokemonDetailContentPreviewTest {
                             onRetry = onRetry,
                             onRetrySpecies = onRetrySpecies,
                             onRetryMatchups = onRetryMatchups,
+                            onRetryEvolution = onRetryEvolution,
                             onBack = {},
+                            onPokemonClick = onPokemonClick,
                             sharedTransitionScope = this@SharedTransitionLayout,
                             animatedVisibilityScope = this,
                         )
@@ -113,4 +190,6 @@ class PokemonDetailContentPreviewTest {
         types = listOf(TypeSlot(1, NamedResource("electric", "https://pokeapi.co/api/v2/type/13/"))),
         stats = listOf(StatSlot(35, NamedResource("hp", ""))),
     )
+
+    private fun sampleSpecies() = SpeciesInfo(flavorText = "", genus = "", evolutionChainId = 10)
 }

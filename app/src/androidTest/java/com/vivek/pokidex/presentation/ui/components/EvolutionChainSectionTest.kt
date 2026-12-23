@@ -6,6 +6,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -33,6 +37,9 @@ import org.junit.runner.RunWith
 
 // Longer than the stat fill delay + 9 stage staggers + spring settle, so every stage is at full scale.
 private const val STAGE_SETTLE_MS = 5_000L
+
+// The last Eevee branch must start appearing within one second of the section starting.
+private const val LAST_STAGE_DEADLINE_MS = 1_000L
 
 @RunWith(AndroidJUnit4::class)
 class EvolutionChainSectionTest {
@@ -69,6 +76,15 @@ class EvolutionChainSectionTest {
             hasContentDescription(text, substring = true, ignoreCase = true)
 
     private fun stage(name: String) = hasClickAction() and label(name)
+
+    private fun hasRole(role: Role) = SemanticsMatcher.expectValue(SemanticsProperties.Role, role)
+
+    private fun hasClickLabel(text: String) = SemanticsMatcher("onClick label = $text") {
+        it.config.getOrNull(SemanticsActions.OnClick)?.label == text
+    }
+
+    private fun hasStateDescription(text: String) =
+        SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, text)
 
     private fun setSection(
         root: EvolutionNode,
@@ -116,6 +132,15 @@ class EvolutionChainSectionTest {
     }
 
     @Test
+    fun clickableStages_areButtonsWithOpenDetailsLabel() {
+        setSection(eevee)
+
+        eeveelutions.forEach { name ->
+            rule.onNode(stage(name) and hasRole(Role.Button) and hasClickLabel("Open $name details")).assertExists()
+        }
+    }
+
+    @Test
     fun currentPokemon_isShownButNotClickable() {
         setSection(eevee, currentId = 133)
 
@@ -129,6 +154,14 @@ class EvolutionChainSectionTest {
 
         rule.onNode(label("Vaporeon") and isSelected()).assertExists()
         rule.onAllNodes(label("Eevee") and isSelected()).assertCountEquals(0)
+    }
+
+    @Test
+    fun currentPokemon_isAnnouncedAsPokemonOnScreen() {
+        setSection(eevee, currentId = 134)
+
+        rule.onNode(label("Vaporeon") and hasStateDescription("Pokémon on screen")).assertExists()
+        rule.onAllNodes(hasStateDescription("Pokémon on screen")).assertCountEquals(1)
     }
 
     @Test
@@ -221,5 +254,27 @@ class EvolutionChainSectionTest {
         setSection(eevee, darkTheme = true)
 
         rule.onNode(stage("Vaporeon") and label("Use Water Stone")).assertExists()
+    }
+
+    // Sylveon is stage order 8: uncapped it waits 600 + 8 * 60 = 1080ms, capped 600 + 300 = 900ms.
+    // With animator duration scale off, stages snap to full scale and this passes trivially.
+    @Test
+    fun lastEeveeBranch_startsAppearingWithinOneSecond() {
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            val density = LocalDensity.current
+            // Half density fits all nine stages in the window, so bounds are not clipped by the screen edge.
+            CompositionLocalProvider(LocalDensity provides Density(density.density / 2, density.fontScale)) {
+                PokidexTheme {
+                    EvolutionChainSection(root = eevee, currentId = eevee.id, onPokemonClick = { _, _ -> })
+                }
+            }
+        }
+
+        rule.mainClock.advanceTimeBy(LAST_STAGE_DEADLINE_MS)
+
+        // graphicsLayer scale is applied to boundsInRoot, so width 0 means the stage has not started.
+        val width = rule.onNode(stage("Sylveon")).fetchSemanticsNode().boundsInRoot.width
+        assertTrue("Sylveon still at scale 0 after ${LAST_STAGE_DEADLINE_MS}ms", width > 0f)
     }
 }

@@ -62,6 +62,8 @@
     <string name="evolution_heading">Evolution</string>
     <string name="evolution_none">Does not evolve</string>
     <string name="evolution_error">Couldn’t load the evolution chain.</string>
+    <string name="evolution_open">Open %1$s details</string>
+    <string name="evolution_current">Pokémon on screen</string>
     <string name="evo_level">Level %1$d</string>
     <string name="evo_use_item">Use %1$s</string>
     <string name="evo_trade">Trade</string>
