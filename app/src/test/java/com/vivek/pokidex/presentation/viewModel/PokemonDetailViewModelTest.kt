@@ -2,8 +2,11 @@ package com.vivek.pokidex.presentation.viewModel
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.paging.PagingData
+import com.vivek.pokidex.data.remote.models.EvolutionChainResponse
 import com.vivek.pokidex.data.remote.models.PokemonDetailResponse
 import com.vivek.pokidex.data.remote.models.PokemonItem
+import com.vivek.pokidex.data.remote.models.SpeciesResponse
+import com.vivek.pokidex.data.remote.models.TypeResponse
 import com.vivek.pokidex.domain.repository.PokemonRepository
 import com.vivek.pokidex.domain.usecase.GetPokemonDetailUseCase
 import com.vivek.pokidex.presentation.ui.screen.Screen
@@ -37,6 +40,10 @@ class PokemonDetailViewModelTest {
             requestedIds += pokemonId
             return detail(pokemonId)
         }
+        override suspend fun getPokemonSpecies(id: Int): SpeciesResponse = TODO()
+        override suspend fun getEvolutionChain(id: Int): EvolutionChainResponse = TODO()
+        override suspend fun getType(name: String): TypeResponse = TODO()
+        override suspend fun getAllPokemon(): List<PokemonItem> = TODO()
     }
 
     // shortcut: builds a PokemonDetailResponse without depending on WP1's field list; switch to a real constructor/fixture once the model is stable.

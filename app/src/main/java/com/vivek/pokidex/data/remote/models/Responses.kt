@@ -39,7 +39,8 @@ data class PokemonDetailResponse(
     val weight: Int,
     val types: List<TypeSlot>,
     val stats: List<StatSlot>,
-    val abilities: List<AbilitySlot> = emptyList()
+    val abilities: List<AbilitySlot> = emptyList(),
+    val species: NamedResource? = null,
 )
 
 @JsonClass(generateAdapter = true)
