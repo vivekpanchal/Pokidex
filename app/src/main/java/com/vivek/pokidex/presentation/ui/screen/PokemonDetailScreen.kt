@@ -10,6 +10,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
@@ -79,6 +80,7 @@ import com.vivek.pokidex.presentation.ui.components.PokemonArtwork
 import com.vivek.pokidex.presentation.ui.components.ScanReveal
 import com.vivek.pokidex.presentation.ui.components.StatBar
 import com.vivek.pokidex.presentation.ui.components.StatusMessage
+import com.vivek.pokidex.presentation.ui.components.TypeBackground
 import com.vivek.pokidex.presentation.ui.components.TypeChip
 import com.vivek.pokidex.presentation.ui.components.TypeMatchupSection
 import com.vivek.pokidex.presentation.ui.components.TypewriterText
@@ -227,40 +229,48 @@ private fun ArtworkStage(
     val dexNumber = id.toIntOrNull()?.let(::formatDexNumber) ?: "#$id"
     val dexDescription = stringResource(R.string.dex_number_description, id)
     with(sharedTransitionScope) {
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(MaterialTheme.shapes.large)
-                .background(stage)
-                .padding(MaterialTheme.spacing.m),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .background(stage),
         ) {
-            ScanReveal(play = scan, onFinished = onScanFinished) {
-                PokemonArtwork(
-                    url = artworkUrl(id),
-                    contentDescription = stringResource(R.string.artwork_description, title),
+            if (type != null) {
+                TypeBackground(type, Modifier.matchParentSize())
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(MaterialTheme.spacing.m),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                ScanReveal(play = scan, onFinished = onScanFinished) {
+                    PokemonArtwork(
+                        url = artworkUrl(id),
+                        contentDescription = stringResource(R.string.artwork_description, title),
+                        modifier = Modifier
+                            .sharedElement(rememberSharedContentState(key = "image-$id"), animatedVisibilityScope)
+                            .widthIn(max = ARTWORK_SIZE)
+                            .fillMaxWidth()
+                            .aspectRatio(1f),
+                    )
+                }
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = onStage,
+                    textAlign = TextAlign.Center,
                     modifier = Modifier
-                        .sharedElement(rememberSharedContentState(key = "image-$id"), animatedVisibilityScope)
-                        .widthIn(max = ARTWORK_SIZE)
-                        .fillMaxWidth()
-                        .aspectRatio(1f),
+                        .sharedBounds(rememberSharedContentState(key = "name-$id"), animatedVisibilityScope)
+                        .semantics { heading() },
+                )
+                Text(
+                    text = dexNumber,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = onStage,
+                    modifier = Modifier.semantics { contentDescription = dexDescription },
                 )
             }
-            Text(
-                text = title,
-                style = MaterialTheme.typography.headlineMedium,
-                color = onStage,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .sharedBounds(rememberSharedContentState(key = "name-$id"), animatedVisibilityScope)
-                    .semantics { heading() },
-            )
-            Text(
-                text = dexNumber,
-                style = MaterialTheme.typography.titleMedium,
-                color = onStage,
-                modifier = Modifier.semantics { contentDescription = dexDescription },
-            )
         }
     }
 }
