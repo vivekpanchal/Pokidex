@@ -18,6 +18,7 @@ private const val GEOMETRY_EPS = 1e-3f
 private const val MIN_CONTRAST = 4.5f
 private const val MAX_FLASHES_PER_SECOND = 3f
 private const val STEPS = 100
+private const val HEADER_HEIGHT_PX = 800f
 
 // Distance between two phases on the unit circle, so 0.999 and 0.001 are close.
 private fun circularGap(a: Float, b: Float): Float {
@@ -28,9 +29,13 @@ private fun circularGap(a: Float, b: Float): Float {
 /**
  * Pinned contract for TypeBackground.kt (package components, all internal):
  *   const STILL_PHASE, ACCENT_TEXT_ALPHA, SAFE_INK_MAX_ALPHA: Float
+ *   FIRE_ORANGE, FIRE_RED: opaque Color (extra FIRE flame layers)
  *   wrap01(x), edgeFade(t), loopWave(t, cycles, offset), loopDrift(t, cycles, offset): Float
  *   ringRadius(t, index, count, maxRadius): Float
- *   flashesPerSecond(type), textBandAlpha(yFraction): Float
+ *   flashesPerSecond(type): Float
+ *   textBandAlpha(yFraction, bandStart, bandEnd): Float; bandStart and bandEnd default to the old fixed band
+ *   textBandFractions(textTopPx, headerHeightPx): Pair<Float, Float> = (bandStart, bandEnd) as header fractions
+ *       bandEnd = textTopPx / headerHeightPx clamped to 0..1; 0 <= bandStart <= bandEnd
  *   safeInk(type), accentInk(type): opaque Color
  *   polygonPoints(cx, cy, radius, sides, rotation), starPoints(cx, cy, outer, inner, points, rotation): List<Offset>
  *   lightningPoints(seed, width, height, segments): List<Offset> with segments + 1 points
@@ -121,6 +126,15 @@ class TypeBackgroundTest {
     }
 
     @Test
+    fun `fire flame layers keep the text readable`() {
+        val fire = PokemonType.FIRE
+        for (ink in listOf(FIRE_ORANGE, FIRE_RED)) {
+            val over = ink.copy(alpha = ACCENT_TEXT_ALPHA).compositeOver(fire.container)
+            assertTrue("$ink", contrastRatio(over, fire.onContainer) >= MIN_CONTRAST)
+        }
+    }
+
+    @Test
     fun `textBandAlpha decreases down the header and ends at accent alpha`() {
         var previous = textBandAlpha(0f)
         assertTrue(previous <= 1f)
@@ -132,6 +146,49 @@ class TypeBackgroundTest {
         assertEquals(ACCENT_TEXT_ALPHA, textBandAlpha(1f), EPS)
         assertTrue(textBandAlpha(0f) > textBandAlpha(1f))
         assertTrue(textBandAlpha(1f) >= 0f)
+    }
+
+    @Test
+    fun `textBandFractions ends exactly where the text starts`() {
+        val (_, endAtScale1) = textBandFractions(textTopPx = 560f, headerHeightPx = HEADER_HEIGHT_PX)
+        val (_, endAtScale2) = textBandFractions(textTopPx = 420f, headerHeightPx = HEADER_HEIGHT_PX)
+        assertEquals(0.7f, endAtScale1, EPS)
+        // Larger text starts higher, so the soft area must start higher too.
+        assertEquals(0.525f, endAtScale2, EPS)
+        assertTrue(endAtScale2 < endAtScale1)
+    }
+
+    @Test
+    fun `textBandFractions stays ordered and inside the header for any text position`() {
+        for (top in -50..900 step 25) {
+            val (start, end) = textBandFractions(textTopPx = top.toFloat(), headerHeightPx = HEADER_HEIGHT_PX)
+            assertTrue("top=$top start=$start end=$end", start >= 0f && start <= end && end <= 1f)
+        }
+    }
+
+    @Test
+    fun `soft area covers the text at font scale 1 and 2`() {
+        for (textTop in listOf(560f, 420f)) {
+            val (start, end) = textBandFractions(textTopPx = textTop, headerHeightPx = HEADER_HEIGHT_PX)
+            val topFraction = textTop / HEADER_HEIGHT_PX
+            // Every row from the first text line to the bottom of the header is at or below accent alpha.
+            for (i in 0..STEPS) {
+                val y = topFraction + (1f - topFraction) * i / STEPS
+                val a = textBandAlpha(y, start, end)
+                assertTrue("textTop=$textTop y=$y alpha=$a", a <= ACCENT_TEXT_ALPHA + EPS)
+            }
+            // Above the soft area the effect keeps full strength.
+            assertEquals(1f, textBandAlpha(0f, start, end), EPS)
+        }
+    }
+
+    @Test
+    fun `textBandAlpha handles an empty band when the text starts at the top`() {
+        val (start, end) = textBandFractions(textTopPx = 0f, headerHeightPx = HEADER_HEIGHT_PX)
+        assertEquals(0f, start, EPS)
+        assertEquals(0f, end, EPS)
+        assertEquals(ACCENT_TEXT_ALPHA, textBandAlpha(0f, start, end), EPS)
+        assertEquals(ACCENT_TEXT_ALPHA, textBandAlpha(0.5f, start, end), EPS)
     }
 
     @Test

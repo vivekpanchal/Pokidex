@@ -36,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -44,6 +45,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -228,6 +232,10 @@ private fun ArtworkStage(
     val title = displayName(name)
     val dexNumber = id.toIntOrNull()?.let(::formatDexNumber) ?: "#$id"
     val dexDescription = stringResource(R.string.dex_number_description, id)
+    val contentPadding = MaterialTheme.spacing.m
+    val contentPaddingPx = with(LocalDensity.current) { contentPadding.toPx() }
+    // Top of the name inside the stage; the effect softens from here down. Read only when drawing.
+    var textTopPx by remember { mutableFloatStateOf(Float.NaN) }
     with(sharedTransitionScope) {
         Box(
             modifier = Modifier
@@ -236,12 +244,12 @@ private fun ArtworkStage(
                 .background(stage),
         ) {
             if (type != null) {
-                TypeBackground(type, Modifier.matchParentSize())
+                TypeBackground(type, Modifier.matchParentSize(), textTopPx = { textTopPx })
             }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(MaterialTheme.spacing.m),
+                    .padding(contentPadding),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 ScanReveal(play = scan, onFinished = onScanFinished) {
@@ -261,6 +269,9 @@ private fun ArtworkStage(
                     color = onStage,
                     textAlign = TextAlign.Center,
                     modifier = Modifier
+                        // First in the chain: the laid-out position, not the shared-transition offset.
+                        // positionInParent is inside the Column's padding, so add it to get stage coordinates.
+                        .onPlaced { textTopPx = contentPaddingPx + it.positionInParent().y }
                         .sharedBounds(rememberSharedContentState(key = "name-$id"), animatedVisibilityScope)
                         .semantics { heading() },
                 )
