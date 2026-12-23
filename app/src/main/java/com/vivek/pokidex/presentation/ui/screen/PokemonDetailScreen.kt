@@ -1,51 +1,89 @@
 package com.vivek.pokidex.presentation.ui.screen
 
+import android.content.res.Configuration
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Badge
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import coil.compose.AsyncImage
+import com.vivek.pokidex.R
 import com.vivek.pokidex.data.remote.models.AbilitySlot
 import com.vivek.pokidex.data.remote.models.NamedResource
 import com.vivek.pokidex.data.remote.models.PokemonDetailResponse
 import com.vivek.pokidex.data.remote.models.StatSlot
 import com.vivek.pokidex.data.remote.models.TypeSlot
-import com.vivek.pokidex.data.remote.models.spriteUrl
+import com.vivek.pokidex.data.remote.models.artworkUrl
+import com.vivek.pokidex.data.remote.models.displayName
+import com.vivek.pokidex.data.remote.models.formatDexNumber
+import com.vivek.pokidex.data.remote.models.heightMetres
+import com.vivek.pokidex.data.remote.models.sortedTypes
+import com.vivek.pokidex.data.remote.models.statLabelRes
+import com.vivek.pokidex.data.remote.models.weightKg
+import com.vivek.pokidex.domain.model.SpeciesInfo
+import com.vivek.pokidex.domain.model.TypeMatchups
+import com.vivek.pokidex.presentation.ui.components.LoadingIndicator
+import com.vivek.pokidex.presentation.ui.components.PokedexShell
+import com.vivek.pokidex.presentation.ui.components.PokemonArtwork
+import com.vivek.pokidex.presentation.ui.components.ScanReveal
+import com.vivek.pokidex.presentation.ui.components.StatBar
+import com.vivek.pokidex.presentation.ui.components.StatusMessage
+import com.vivek.pokidex.presentation.ui.components.TypeChip
+import com.vivek.pokidex.presentation.ui.components.TypeMatchupSection
+import com.vivek.pokidex.presentation.ui.components.TypewriterText
+import com.vivek.pokidex.presentation.ui.theme.Motion
+import com.vivek.pokidex.presentation.ui.theme.PokemonType
+import com.vivek.pokidex.presentation.ui.theme.PokidexTheme
+import com.vivek.pokidex.presentation.ui.theme.spacing
+import com.vivek.pokidex.presentation.viewModel.DetailUiState
 import com.vivek.pokidex.presentation.viewModel.PokemonDetailViewModel
+import com.vivek.pokidex.presentation.viewModel.SectionState
 
-private const val MAX_BASE_STAT = 255f
+private val ARTWORK_SIZE = 240.dp
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -55,143 +93,455 @@ fun PokemonDetailScreen(
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope,
     onBack: () -> Unit,
-    viewModel: PokemonDetailViewModel = hiltViewModel()
+    viewModel: PokemonDetailViewModel = hiltViewModel(),
 ) {
-    val detail by viewModel.detail.collectAsState()
-    PokemonDetailContent(id, name, detail, sharedTransitionScope, animatedVisibilityScope, onBack)
+    val state by viewModel.state.collectAsState()
+    PokemonDetailContent(
+        id = id,
+        name = name,
+        state = state,
+        onRetry = viewModel::retry,
+        onRetrySpecies = viewModel::retrySpecies,
+        onRetryMatchups = viewModel::retryMatchups,
+        onBack = onBack,
+        sharedTransitionScope = sharedTransitionScope,
+        animatedVisibilityScope = animatedVisibilityScope,
+    )
 }
 
-// Stateless: detail == null means loading; header uses id/name so it can animate in before the load finishes.
-@OptIn(ExperimentalSharedTransitionApi::class, ExperimentalMaterial3Api::class)
+/**
+ * Stateless detail. [id] and [name] come from the nav args, so the artwork and name render (and the
+ * shared transition lands) before the detail loads or when it fails.
+ */
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun PokemonDetailContent(
     id: String,
     name: String,
-    detail: Result<PokemonDetailResponse>?,
+    state: DetailUiState,
+    onRetry: () -> Unit,
+    onRetrySpecies: () -> Unit,
+    onRetryMatchups: () -> Unit,
+    onBack: () -> Unit,
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope,
-    onBack: () -> Unit
+    modifier: Modifier = Modifier,
 ) {
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {},
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                }
-            )
-        }
-    ) { paddingValues ->
+    val spacing = MaterialTheme.spacing
+    val detail = (state.detail as? SectionState.Success)?.data
+    // Saved, so the scan plays once and not again after rotation. Previews start revealed.
+    var revealed by rememberSaveable { mutableStateOf(false) }
+    val inspection = LocalInspectionMode.current
+    val showBody = revealed || inspection
+    // Not saved: after rotation the end state shows without replaying the intro animations.
+    var playIntro by remember { mutableStateOf(false) }
+    val loading = state.detail is SectionState.Loading ||
+        detail != null && (state.species is SectionState.Loading || state.matchups is SectionState.Loading)
+
+    PokedexShell(
+        title = stringResource(R.string.app_title),
+        modifier = modifier,
+        lensActive = loading,
+        navigationIcon = {
+            IconButton(onClick = onBack, modifier = Modifier.size(spacing.touchTarget)) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+            }
+        },
+    ) {
         Column(
             modifier = Modifier
-                .padding(paddingValues)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+                .padding(spacing.s),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(spacing.m),
         ) {
-            with(sharedTransitionScope) {
-                AsyncImage(
-                    model = spriteUrl(id),
-                    contentDescription = name,
-                    modifier = Modifier
-                        .sharedElement(rememberSharedContentState(key = "image-$id"), animatedVisibilityScope)
-                        .size(200.dp)
-                )
-                Text(
-                    text = name.replaceFirstChar { it.uppercase() },
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.sharedBounds(
-                        rememberSharedContentState(key = "name-$id"),
-                        animatedVisibilityScope
-                    )
-                )
-            }
-
-            if (detail == null) {
-                CircularProgressIndicator()
-            } else {
-                detail.fold(
-                    onSuccess = { DetailBody(it) },
-                    onFailure = {
-                        Text(
-                            text = "Couldn't load details: ${it.message}",
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun DetailBody(detail: PokemonDetailResponse) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        detail.types.forEach { slot ->
-            Badge {
-                Text(
-                    text = slot.type.name.replaceFirstChar { it.uppercase() },
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                )
-            }
-        }
-    }
-
-    // PokeAPI reports height in decimetres and weight in hectograms
-    Text(text = "Height: ${detail.height / 10.0} m  ·  Weight: ${detail.weight / 10.0} kg")
-
-    Text(text = "Base stats", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-    detail.stats.forEach { stat ->
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(text = stat.stat.name, modifier = Modifier.width(120.dp))
-            Text(text = stat.baseStat.toString(), modifier = Modifier.width(40.dp))
-            LinearProgressIndicator(
-                progress = { stat.baseStat / MAX_BASE_STAT },
-                modifier = Modifier.weight(1f)
+            ArtworkStage(
+                id = id,
+                name = name,
+                type = detail?.types?.sortedTypes()?.firstOrNull()?.let { PokemonType.fromApiName(it.type.name) },
+                scan = detail != null && !showBody,
+                onScanFinished = {
+                    revealed = true
+                    playIntro = true
+                },
+                sharedTransitionScope = sharedTransitionScope,
+                animatedVisibilityScope = animatedVisibilityScope,
             )
+            when (val section = state.detail) {
+                SectionState.Loading -> LoadingIndicator()
+                SectionState.Error -> StatusMessage(
+                    title = stringResource(R.string.detail_error_title),
+                    body = stringResource(R.string.detail_error_body),
+                    onRetry = onRetry,
+                )
+                is SectionState.Success -> if (showBody) {
+                    DetailBody(
+                        detail = section.data,
+                        species = state.species,
+                        matchups = state.matchups,
+                        playIntro = playIntro,
+                        onRetrySpecies = onRetrySpecies,
+                        onRetryMatchups = onRetryMatchups,
+                    )
+                }
+            }
         }
     }
-
-    Text(text = "Abilities", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-    Text(text = detail.abilities.joinToString { it.ability.name })
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
-@Preview(showBackground = true)
+@Composable
+private fun ArtworkStage(
+    id: String,
+    name: String,
+    type: PokemonType?,
+    scan: Boolean,
+    onScanFinished: () -> Unit,
+    sharedTransitionScope: SharedTransitionScope,
+    animatedVisibilityScope: AnimatedVisibilityScope,
+) {
+    val stage by animateColorAsState(type?.container ?: MaterialTheme.colorScheme.surfaceVariant, label = "stage")
+    val onStage by animateColorAsState(type?.onContainer ?: MaterialTheme.colorScheme.onSurfaceVariant, label = "onStage")
+    val title = displayName(name)
+    val dexNumber = id.toIntOrNull()?.let(::formatDexNumber) ?: "#$id"
+    val dexDescription = stringResource(R.string.dex_number_description, id)
+    with(sharedTransitionScope) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(MaterialTheme.shapes.large)
+                .background(stage)
+                .padding(MaterialTheme.spacing.m),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            ScanReveal(play = scan, onFinished = onScanFinished) {
+                PokemonArtwork(
+                    url = artworkUrl(id),
+                    contentDescription = stringResource(R.string.artwork_description, title),
+                    modifier = Modifier
+                        .sharedElement(rememberSharedContentState(key = "image-$id"), animatedVisibilityScope)
+                        .widthIn(max = ARTWORK_SIZE)
+                        .fillMaxWidth()
+                        .aspectRatio(1f),
+                )
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.headlineMedium,
+                color = onStage,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .sharedBounds(rememberSharedContentState(key = "name-$id"), animatedVisibilityScope)
+                    .semantics { heading() },
+            )
+            Text(
+                text = dexNumber,
+                style = MaterialTheme.typography.titleMedium,
+                color = onStage,
+                modifier = Modifier.semantics { contentDescription = dexDescription },
+            )
+        }
+    }
+}
+
+@Composable
+private fun DetailBody(
+    detail: PokemonDetailResponse,
+    species: SectionState<SpeciesInfo>,
+    matchups: SectionState<TypeMatchups>,
+    playIntro: Boolean,
+    onRetrySpecies: () -> Unit,
+    onRetryMatchups: () -> Unit,
+) {
+    val spacing = MaterialTheme.spacing
+    val types = detail.types.sortedTypes().map { PokemonType.fromApiName(it.type.name) }
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(spacing.s, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(spacing.s),
+    ) {
+        types.forEachIndexed { index, type ->
+            TypeChip(type = type, delayMillis = index * Motion.CHIP_STAGGER_MS)
+        }
+    }
+    EntryCard(species, playIntro, onRetrySpecies)
+    Measurements(detail)
+    if (detail.abilities.isNotEmpty()) {
+        AbilitiesCard(detail.abilities)
+    }
+    SectionCard {
+        when (matchups) {
+            SectionState.Loading -> SectionLoading()
+            SectionState.Error -> StatusMessage(
+                title = stringResource(R.string.matchups_error),
+                body = stringResource(R.string.detail_error_body),
+                onRetry = onRetryMatchups,
+                compact = true,
+            )
+            is SectionState.Success -> TypeMatchupSection(matchups.data)
+        }
+    }
+    StatsCard(detail.stats, accent = types.firstOrNull() ?: PokemonType.UNKNOWN, playIntro = playIntro)
+}
+
+@Composable
+private fun EntryCard(species: SectionState<SpeciesInfo>, playIntro: Boolean, onRetry: () -> Unit) {
+    SectionCard(heading = stringResource(R.string.entry_heading)) {
+        when (species) {
+            SectionState.Loading -> SectionLoading()
+            SectionState.Error -> StatusMessage(
+                title = stringResource(R.string.entry_error),
+                body = stringResource(R.string.detail_error_body),
+                onRetry = onRetry,
+                compact = true,
+            )
+            is SectionState.Success -> {
+                val info = species.data
+                if (info.genus.isNotEmpty()) {
+                    Column(Modifier.semantics(mergeDescendants = true) {}) {
+                        Text(stringResource(R.string.category_heading), style = MaterialTheme.typography.labelMedium)
+                        Text(info.genus, style = MaterialTheme.typography.titleLarge)
+                    }
+                }
+                if (info.flavorText.isNotEmpty()) {
+                    TypewriterText(
+                        text = info.flavorText,
+                        play = playIntro,
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Measurements(detail: PokemonDetailResponse) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min),
+        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.s),
+    ) {
+        MeasureTile(
+            label = stringResource(R.string.height_label),
+            value = stringResource(R.string.height_format, heightMetres(detail.height)),
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+        )
+        MeasureTile(
+            label = stringResource(R.string.weight_label),
+            value = stringResource(R.string.weight_format, weightKg(detail.weight)),
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+        )
+    }
+}
+
+@Composable
+private fun MeasureTile(label: String, value: String, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
+        Column(
+            Modifier
+                .padding(MaterialTheme.spacing.m)
+                .semantics(mergeDescendants = true) {},
+        ) {
+            Text(label, style = MaterialTheme.typography.labelMedium)
+            Text(value, style = MaterialTheme.typography.titleLarge)
+        }
+    }
+}
+
+@Composable
+private fun AbilitiesCard(abilities: List<AbilitySlot>) {
+    val spacing = MaterialTheme.spacing
+    SectionCard(heading = stringResource(R.string.abilities_heading)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(spacing.s),
+            verticalArrangement = Arrangement.spacedBy(spacing.s),
+        ) {
+            abilities.forEach { slot ->
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.surface,
+                    border = if (slot.isHidden) BorderStroke(1.dp, MaterialTheme.colorScheme.outline) else null,
+                ) {
+                    Column(
+                        Modifier
+                            .padding(horizontal = spacing.m, vertical = spacing.s)
+                            .semantics(mergeDescendants = true) {},
+                    ) {
+                        Text(displayName(slot.ability.name), style = MaterialTheme.typography.labelLarge)
+                        if (slot.isHidden) {
+                            Text(
+                                text = stringResource(R.string.ability_hidden),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatsCard(stats: List<StatSlot>, accent: PokemonType, playIntro: Boolean) {
+    SectionCard(heading = stringResource(R.string.base_stats_heading)) {
+        stats.forEachIndexed { index, slot ->
+            StatBar(
+                label = statLabelRes(slot.stat.name)?.let { stringResource(it) } ?: displayName(slot.stat.name),
+                value = slot.baseStat,
+                color = accent.container,
+                play = playIntro,
+                delayMillis = index * Motion.CHIP_STAGGER_MS,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SectionCard(heading: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
+        Column(
+            modifier = Modifier.padding(MaterialTheme.spacing.m),
+            verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.s),
+        ) {
+            if (heading != null) {
+                Text(
+                    text = heading,
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.semantics { heading() },
+                )
+            }
+            content()
+        }
+    }
+}
+
+@Composable
+private fun SectionLoading() {
+    Text(stringResource(R.string.scanning), style = MaterialTheme.typography.bodyMedium)
+}
+
+private val previewDetail = PokemonDetailResponse(
+    id = 1,
+    name = "bulbasaur",
+    height = 7,
+    weight = 69,
+    types = listOf(
+        TypeSlot(slot = 1, type = NamedResource(name = "grass", url = "")),
+        TypeSlot(slot = 2, type = NamedResource(name = "poison", url = "")),
+    ),
+    stats = listOf(
+        StatSlot(baseStat = 45, stat = NamedResource(name = "hp", url = "")),
+        StatSlot(baseStat = 49, stat = NamedResource(name = "attack", url = "")),
+        StatSlot(baseStat = 49, stat = NamedResource(name = "defense", url = "")),
+        StatSlot(baseStat = 65, stat = NamedResource(name = "special-attack", url = "")),
+        StatSlot(baseStat = 65, stat = NamedResource(name = "special-defense", url = "")),
+        StatSlot(baseStat = 45, stat = NamedResource(name = "speed", url = "")),
+    ),
+    abilities = listOf(
+        AbilitySlot(ability = NamedResource(name = "overgrow", url = ""), isHidden = false),
+        AbilitySlot(ability = NamedResource(name = "chlorophyll", url = ""), isHidden = true),
+    ),
+)
+
+private val previewState = DetailUiState(
+    detail = SectionState.Success(previewDetail),
+    species = SectionState.Success(
+        SpeciesInfo(
+            flavorText = "A strange seed was planted on its back at birth. The plant sprouts and grows with this Pokémon.",
+            genus = "Seed Pokémon",
+            evolutionChainId = 1,
+        ),
+    ),
+    matchups = SectionState.Success(
+        TypeMatchups(
+            weak = listOf("fire" to 2f, "ice" to 2f, "flying" to 2f, "psychic" to 2f),
+            resist = listOf("grass" to 0.25f, "water" to 0.5f, "electric" to 0.5f, "fighting" to 0.5f, "fairy" to 0.5f),
+            immune = emptyList(),
+        ),
+    ),
+)
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Preview(name = "Light", showBackground = true)
+@Preview(name = "Dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "Font 2x", showBackground = true, fontScale = 2f)
 @Composable
 fun PokemonDetailContentPreview() {
-    val sample = PokemonDetailResponse(
-        id = 1,
-        name = "bulbasaur",
-        height = 7,
-        weight = 69,
-        types = listOf(
-            TypeSlot(slot = 1, type = NamedResource(name = "grass", url = "")),
-            TypeSlot(slot = 2, type = NamedResource(name = "poison", url = ""))
-        ),
-        stats = listOf(
-            StatSlot(baseStat = 45, stat = NamedResource(name = "hp", url = "")),
-            StatSlot(baseStat = 49, stat = NamedResource(name = "attack", url = ""))
-        ),
-        abilities = listOf(
-            AbilitySlot(ability = NamedResource(name = "overgrow", url = ""), isHidden = false)
-        )
-    )
-    SharedTransitionLayout {
-        AnimatedVisibility(visible = true) {
-            PokemonDetailContent(
-                id = "1",
-                name = "bulbasaur",
-                detail = Result.success(sample),
-                sharedTransitionScope = this@SharedTransitionLayout,
-                animatedVisibilityScope = this,
-                onBack = {}
-            )
+    PokidexTheme {
+        SharedTransitionLayout {
+            AnimatedVisibility(visible = true) {
+                PokemonDetailContent(
+                    id = "1",
+                    name = "bulbasaur",
+                    state = previewState,
+                    onRetry = {},
+                    onRetrySpecies = {},
+                    onRetryMatchups = {},
+                    onBack = {},
+                    sharedTransitionScope = this@SharedTransitionLayout,
+                    animatedVisibilityScope = this,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Preview(name = "Section errors", showBackground = true)
+@Composable
+private fun PokemonDetailSectionErrorPreview() {
+    PokidexTheme {
+        SharedTransitionLayout {
+            AnimatedVisibility(visible = true) {
+                PokemonDetailContent(
+                    id = "1",
+                    name = "bulbasaur",
+                    state = previewState.copy(species = SectionState.Error, matchups = SectionState.Error),
+                    onRetry = {},
+                    onRetrySpecies = {},
+                    onRetryMatchups = {},
+                    onBack = {},
+                    sharedTransitionScope = this@SharedTransitionLayout,
+                    animatedVisibilityScope = this,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Preview(name = "Detail error", showBackground = true)
+@Composable
+private fun PokemonDetailErrorPreview() {
+    PokidexTheme {
+        SharedTransitionLayout {
+            AnimatedVisibility(visible = true) {
+                PokemonDetailContent(
+                    id = "1",
+                    name = "bulbasaur",
+                    state = DetailUiState(detail = SectionState.Error),
+                    onRetry = {},
+                    onRetrySpecies = {},
+                    onRetryMatchups = {},
+                    onBack = {},
+                    sharedTransitionScope = this@SharedTransitionLayout,
+                    animatedVisibilityScope = this,
+                )
+            }
         }
     }
 }

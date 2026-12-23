@@ -2,13 +2,21 @@ package com.vivek.pokidex.presentation.viewModel
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.paging.PagingData
+import com.vivek.pokidex.data.remote.models.DamageRelations
 import com.vivek.pokidex.data.remote.models.EvolutionChainResponse
+import com.vivek.pokidex.data.remote.models.FlavorTextEntry
+import com.vivek.pokidex.data.remote.models.Genus
+import com.vivek.pokidex.data.remote.models.NamedResource
 import com.vivek.pokidex.data.remote.models.PokemonDetailResponse
 import com.vivek.pokidex.data.remote.models.PokemonItem
 import com.vivek.pokidex.data.remote.models.SpeciesResponse
+import com.vivek.pokidex.data.remote.models.StatSlot
 import com.vivek.pokidex.data.remote.models.TypeResponse
+import com.vivek.pokidex.data.remote.models.TypeSlot
 import com.vivek.pokidex.domain.repository.PokemonRepository
 import com.vivek.pokidex.domain.usecase.GetPokemonDetailUseCase
+import com.vivek.pokidex.domain.usecase.GetPokemonSpeciesUseCase
+import com.vivek.pokidex.domain.usecase.GetTypeMatchupsUseCase
 import com.vivek.pokidex.presentation.ui.screen.Screen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -21,8 +29,6 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -33,34 +39,61 @@ class PokemonDetailViewModelTest {
 
     private val dispatcher = StandardTestDispatcher()
 
-    private class FakeRepository(private val detail: suspend (String) -> PokemonDetailResponse) : PokemonRepository {
-        val requestedIds = mutableListOf<String>()
-        override fun fetchPokemonList(pageSize: Int): Flow<PagingData<PokemonItem>> = emptyFlow()
-        override suspend fun getPokemonDetail(pokemonId: String): PokemonDetailResponse {
-            requestedIds += pokemonId
-            return detail(pokemonId)
-        }
-        override suspend fun getPokemonSpecies(id: Int): SpeciesResponse = TODO()
-        override suspend fun getEvolutionChain(id: Int): EvolutionChainResponse = TODO()
-        override suspend fun getType(name: String): TypeResponse = TODO()
-        override suspend fun getAllPokemon(): List<PokemonItem> = TODO()
-    }
+    private class FakeRepository(
+        var detailFailures: Int = 0,
+        var speciesFailures: Int = 0,
+        var typeFailures: Int = 0,
+        val detail: PokemonDetailResponse = sampleDetail(),
+    ) : PokemonRepository {
+        val detailCalls = mutableListOf<String>()
+        val speciesCalls = mutableListOf<Int>()
+        val typeCalls = mutableListOf<String>()
 
-    // shortcut: builds a PokemonDetailResponse without depending on WP1's field list; switch to a real constructor/fixture once the model is stable.
-    private fun anyDetail(): PokemonDetailResponse {
-        val f = Class.forName("sun.misc.Unsafe").getDeclaredField("theUnsafe").apply { isAccessible = true }
-        val unsafe = f.get(null)
-        return unsafe.javaClass.getMethod("allocateInstance", Class::class.java)
-            .invoke(unsafe, PokemonDetailResponse::class.java) as PokemonDetailResponse
+        override fun fetchPokemonList(pageSize: Int): Flow<PagingData<PokemonItem>> = emptyFlow()
+
+        override suspend fun getPokemonDetail(id: String): PokemonDetailResponse {
+            detailCalls += id
+            if (detailFailures-- > 0) throw IOException("detail down")
+            return detail
+        }
+
+        override suspend fun getPokemonSpecies(id: Int): SpeciesResponse {
+            speciesCalls += id
+            if (speciesFailures-- > 0) throw IOException("species down")
+            return SpeciesResponse(
+                id = id,
+                name = "pikachu",
+                flavorTextEntries = listOf(FlavorTextEntry("Electric mouse.", NamedResource("en", ""))),
+                genera = listOf(Genus("Mouse Pokémon", NamedResource("en", ""))),
+            )
+        }
+
+        override suspend fun getEvolutionChain(id: Int): EvolutionChainResponse =
+            throw UnsupportedOperationException("not used by the detail core")
+
+        override suspend fun getType(name: String): TypeResponse {
+            typeCalls += name
+            if (typeFailures-- > 0) throw IOException("type down")
+            return TypeResponse(
+                id = 1,
+                name = name,
+                damageRelations = DamageRelations(doubleDamageFrom = listOf(NamedResource("ground", ""))),
+            )
+        }
+
+        override suspend fun getAllPokemon(): List<PokemonItem> = emptyList()
     }
 
     private fun viewModel(repo: PokemonRepository, id: String? = "25") =
         PokemonDetailViewModel(
             SavedStateHandle(if (id == null) emptyMap() else mapOf("pokemonId" to id)),
             GetPokemonDetailUseCase(repo),
+            GetPokemonSpeciesUseCase(repo),
+            GetTypeMatchupsUseCase(repo),
         )
 
     @Before fun setUp() = Dispatchers.setMain(dispatcher)
+
     @After fun tearDown() = Dispatchers.resetMain()
 
     @Test
@@ -70,49 +103,148 @@ class PokemonDetailViewModelTest {
 
     @Test(expected = IllegalStateException::class)
     fun `missing pokemonId fails fast via checkNotNull`() {
-        viewModel(FakeRepository { anyDetail() }, id = null)
+        viewModel(FakeRepository(), id = null)
     }
 
     @Test
-    fun `detail starts as null before the load completes`() = runTest(dispatcher) {
-        val vm = viewModel(FakeRepository { anyDetail() })
-        assertNull(vm.detail.value)
+    fun `detail starts as Loading`() = runTest(dispatcher) {
+        val vm = viewModel(FakeRepository())
+        assertEquals(SectionState.Loading, vm.state.value.detail)
     }
 
     @Test
-    fun `successful load emits success with the response for the saved id`() = runTest(dispatcher) {
-        val response = anyDetail()
-        val repo = FakeRepository { response }
+    fun `all succeed gives three Success sections`() = runTest(dispatcher) {
+        val repo = FakeRepository()
         val vm = viewModel(repo)
         advanceUntilIdle()
 
-        val result = vm.detail.value!!
-        assertTrue(result.isSuccess)
-        assertSame(response, result.getOrNull())
-        assertEquals(listOf("25"), repo.requestedIds)
+        val state = vm.state.value
+        assertEquals(repo.detail, (state.detail as SectionState.Success).data)
+        assertEquals("Mouse Pokémon", (state.species as SectionState.Success).data.genus)
+        val matchups = (state.matchups as SectionState.Success).data
+        assertEquals(listOf("ground" to 4f), matchups.weak)
+        assertEquals(listOf("25"), repo.detailCalls)
     }
 
     @Test
-    fun `network error becomes failure instead of crashing`() = runTest(dispatcher) {
-        val error = IOException("no network")
-        val vm = viewModel(FakeRepository { throw error })
+    fun `species id comes from detail species url`() = runTest(dispatcher) {
+        val repo = FakeRepository()
+        viewModel(repo)
         advanceUntilIdle()
 
-        val result = vm.detail.value!!
-        assertTrue(result.isFailure)
-        assertSame(error, result.exceptionOrNull())
+        assertEquals(listOf(7), repo.speciesCalls)
     }
 
     @Test
-    fun `load runs once in init and is not re-triggered by repeated reads`() = runTest(dispatcher) {
-        val repo = FakeRepository { anyDetail() }
+    fun `species id falls back to pokemonId when detail has no species`() = runTest(dispatcher) {
+        val repo = FakeRepository(detail = sampleDetail().copy(species = null))
+        viewModel(repo)
+        advanceUntilIdle()
+
+        assertEquals(listOf(25), repo.speciesCalls)
+    }
+
+    @Test
+    fun `matchups are requested with slot sorted type names`() = runTest(dispatcher) {
+        val repo = FakeRepository()
+        viewModel(repo)
+        advanceUntilIdle()
+
+        assertEquals(setOf("electric", "flying"), repo.typeCalls.toSet())
+        assertEquals(2, repo.typeCalls.size)
+    }
+
+    @Test
+    fun `detail failure gives Error and species and matchups are not requested`() = runTest(dispatcher) {
+        val repo = FakeRepository(detailFailures = 1)
         val vm = viewModel(repo)
         advanceUntilIdle()
 
-        // Simulates recomposition / rotation: same ViewModel instance, state read many times.
-        repeat(5) { vm.detail.value }
+        assertTrue(vm.state.value.detail is SectionState.Error)
+        assertTrue(repo.speciesCalls.isEmpty())
+        assertTrue(repo.typeCalls.isEmpty())
+    }
+
+    @Test
+    fun `retry after detail failure gives Success for every section`() = runTest(dispatcher) {
+        val repo = FakeRepository(detailFailures = 1)
+        val vm = viewModel(repo)
         advanceUntilIdle()
 
-        assertEquals(1, repo.requestedIds.size)
+        vm.retry()
+        advanceUntilIdle()
+
+        val state = vm.state.value
+        assertTrue(state.detail is SectionState.Success)
+        assertTrue(state.species is SectionState.Success)
+        assertTrue(state.matchups is SectionState.Success)
+        assertEquals(2, repo.detailCalls.size)
+    }
+
+    @Test
+    fun `species failure leaves detail and matchups Success`() = runTest(dispatcher) {
+        val vm = viewModel(FakeRepository(speciesFailures = 1))
+        advanceUntilIdle()
+
+        val state = vm.state.value
+        assertTrue(state.detail is SectionState.Success)
+        assertTrue(state.species is SectionState.Error)
+        assertTrue(state.matchups is SectionState.Success)
+    }
+
+    @Test
+    fun `retrySpecies reloads only species`() = runTest(dispatcher) {
+        val repo = FakeRepository(speciesFailures = 1)
+        val vm = viewModel(repo)
+        advanceUntilIdle()
+
+        vm.retrySpecies()
+        advanceUntilIdle()
+
+        assertTrue(vm.state.value.species is SectionState.Success)
+        assertEquals(2, repo.speciesCalls.size)
+        assertEquals(1, repo.detailCalls.size)
+        assertEquals(2, repo.typeCalls.size)
+    }
+
+    @Test
+    fun `matchups failure leaves detail and species Success`() = runTest(dispatcher) {
+        val vm = viewModel(FakeRepository(typeFailures = 1))
+        advanceUntilIdle()
+
+        val state = vm.state.value
+        assertTrue(state.detail is SectionState.Success)
+        assertTrue(state.species is SectionState.Success)
+        assertTrue(state.matchups is SectionState.Error)
+    }
+
+    @Test
+    fun `retryMatchups reloads only matchups`() = runTest(dispatcher) {
+        val repo = FakeRepository(typeFailures = 1)
+        val vm = viewModel(repo)
+        advanceUntilIdle()
+
+        vm.retryMatchups()
+        advanceUntilIdle()
+
+        assertTrue(vm.state.value.matchups is SectionState.Success)
+        assertEquals(1, repo.detailCalls.size)
+        assertEquals(1, repo.speciesCalls.size)
+    }
+
+    private companion object {
+        fun sampleDetail() = PokemonDetailResponse(
+            id = 25,
+            name = "pikachu",
+            height = 4,
+            weight = 60,
+            // Slots out of order on purpose: the ViewModel must use sortedTypes().
+            types = listOf(
+                TypeSlot(slot = 2, type = NamedResource("flying", "https://pokeapi.co/api/v2/type/3/")),
+                TypeSlot(slot = 1, type = NamedResource("electric", "https://pokeapi.co/api/v2/type/13/")),
+            ),
+            stats = listOf(StatSlot(baseStat = 35, stat = NamedResource("hp", ""))),
+            species = NamedResource("pikachu", "https://pokeapi.co/api/v2/pokemon-species/7/"),
+        )
     }
 }
