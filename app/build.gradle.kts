@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.hilt.android)
@@ -6,6 +8,17 @@ plugins {
     alias(libs.plugins.compose.compiler)
     id("com.google.devtools.ksp")
 }
+
+val localProperties = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.isFile) {
+        file.inputStream().use { load(it) }
+    }
+}
+
+fun signingProperty(name: String): String? =
+    providers.environmentVariable(name).orNull?.takeIf { it.isNotBlank() }
+        ?: localProperties.getProperty(name)?.takeIf { it.isNotBlank() }
 
 android {
     namespace = "com.vivek.pokidex"
@@ -24,10 +37,45 @@ android {
         }
     }
 
+    val releaseStoreFilePath = signingProperty("KEYSTORE_FILE")
+    val releaseStoreFile = releaseStoreFilePath?.let { rootProject.file(it) }
+    val releaseStorePassword = signingProperty("KEYSTORE_PASSWORD")
+    val releaseKeyAlias = signingProperty("KEY_ALIAS")
+    val releaseKeyPassword = signingProperty("KEY_PASSWORD")
+
+    signingConfigs {
+        if (
+            releaseStoreFile != null &&
+            releaseStoreFile.isFile &&
+            releaseStorePassword != null &&
+            releaseKeyAlias != null &&
+            releaseKeyPassword != null
+        ) {
+            create("release") {
+                storeFile = releaseStoreFile
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        } else if (
+            listOf(releaseStoreFilePath, releaseStorePassword, releaseKeyAlias, releaseKeyPassword)
+                .any { it != null }
+        ) {
+            logger.warn(
+                "Release signing is partially configured or KEYSTORE_FILE does not exist; " +
+                    "release builds will be unsigned."
+            )
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+            isShrinkResources = true
+            signingConfig = signingConfigs.findByName("release")
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
             )
         }
     }

@@ -1,71 +1,75 @@
-**Privacy Policy**
+# Privacy Policy
 
-This privacy policy applies to the Pokidex app (hereby referred to as "Application") for mobile devices that was created by Vivek Panchal (hereby referred to as "Service Provider") as a Free service. This service is intended for use "AS IS".
+**Effective Date:** December 29, 2026
 
-**Information Collection and Use**
+This Privacy Policy applies to the **Pokidex** mobile application (`com.vivek.pokidex`, referred to as the "Application"), created by **Vivek Panchal** (referred to as the "Service Provider") as a free app. This service is provided "AS IS."
 
-The Application collects information when you download and use it. This information may include information such as
+## Summary
 
-*   Your device's Internet Protocol address (e.g. IP address)
-*   The pages of the Application that you visit, the time and date of your visit, the time spent on those pages
-*   The time spent on the Application
-*   The operating system you use on your mobile device
+- **No accounts or sign-in:** You can use Pokidex without creating an account.
+- **No direct personal information:** Pokidex does not ask for or collect your name, email address, phone number, contacts, photos, or other personally identifiable information.
+- **No location tracking:** Pokidex does not access or collect your precise or approximate location.
+- **No ads or marketing:** Pokidex contains no advertising SDKs, does not use the Android Advertising ID, and does not send marketing communications.
+- **Limited permission:** The Application only requests the `INTERNET` permission to load Pokémon data and artwork and to report crashes.
 
-The Application does not gather precise information about the location of your mobile device.
+## Information Collected and Used
 
-The Application collects your device's location, which helps the Service Provider determine your approximate geographical location and make use of in below ways:
+### 1. Crash Reports and Diagnostics (Firebase Crashlytics)
 
-*   Geolocation Services: The Service Provider utilizes location data to provide features such as personalized content, relevant recommendations, and location-based services.
-*   Analytics and Improvements: Aggregated and anonymized location data helps the Service Provider to analyze user behavior, identify trends, and improve the overall performance and functionality of the Application.
-*   Third-Party Services: Periodically, the Service Provider may transmit anonymized location data to external services. These services assist them in enhancing the Application and optimizing their offerings.
+To keep the Application stable and fix bugs, release builds include **Firebase Crashlytics** (provided by Google LLC), which also uses Firebase Sessions and Firebase Installations. When the Application runs or encounters an error, Crashlytics may automatically collect:
 
-The Service Provider may use the information you provided to contact you from time to time to provide you with important information, required notices and marketing promotions.
+- **Crash logs and stack traces** describing what happened when the Application crashed or encountered an error
+- **Diagnostics and session metadata**, such as app version, operating system version, device model, screen orientation, free memory/storage at the time of a crash, and timestamps
+- **Device or other IDs**, specifically a randomly generated **Firebase Installation ID** used by Firebase to route diagnostic reports (not linked to your name, email, or account)
 
-For a better experience, while using the Application, the Service Provider may require you to provide us with certain personally identifiable information. The information that the Service Provider request will be retained by them and used as described in this privacy policy.
+**Purpose:** App functionality, stability monitoring, and crash diagnostics.
 
-**Third Party Access**
+The Service Provider does **not** sell this data or use it for advertising or user tracking across apps.
 
-Only aggregated, anonymized data is periodically transmitted to external services to aid the Service Provider in improving the Application and their service. The Service Provider may share your information with third parties in the ways that are described in this privacy statement.
+### 2. Network Requests to PokéAPI and Artwork Hosting
 
-Please note that the Application utilizes third-party services that have their own Privacy Policy about handling data. Below are the links to the Privacy Policy of the third-party service providers used by the Application:
+Pokidex is a read-only viewer powered by public Pokémon data. To display Pokémon lists, details, Pokédex entries, type matchups, evolution chains, and images, the Application makes standard HTTPS requests directly from your device to:
 
-*   [Google Play Services](https://www.google.com/policies/privacy/)
+- **PokéAPI** (`https://pokeapi.co/api/v2/`)
+- **GitHub Raw Content / PokéAPI Sprites** (`https://raw.githubusercontent.com/PokeAPI/sprites/`)
 
-The Service Provider may disclose User Provided and Automatically Collected Information:
+When your device connects to these third-party services, standard technical network metadata (such as your **IP address**, **request timestamp**, and requested URL) may be processed by those services and their hosting/CDN providers under their own privacy policies. The Service Provider does **not** operate a backend server that receives, logs, or stores your IP address or search queries.
 
-*   as required by law, such as to comply with a subpoena, or similar legal process;
-*   when they believe in good faith that disclosure is necessary to protect their rights, protect your safety or the safety of others, investigate fraud, or respond to a government request;
-*   with their trusted services providers who work on their behalf, do not have an independent use of the information we disclose to them, and have agreed to adhere to the rules set forth in this privacy statement.
+### 3. Local Caching on Your Device
 
-**Opt-Out Rights**
+The Application stores temporary data locally on your device—such as cached HTTP responses (up to 10 MB) and cached Pokémon images—solely to improve loading speed and reduce network usage. This data remains on your device and is not uploaded by the Application.
 
-You can stop all collection of information by the Application easily by uninstalling it. You may use the standard uninstall processes as may be available as part of your mobile device or via the mobile application marketplace or network.
+## Third-Party Services
 
-**Data Retention Policy**
+The Application relies on the following third-party services, each governed by its own privacy policy:
 
-The Service Provider will retain User Provided data for as long as you use the Application and for a reasonable time thereafter. If you'd like them to delete User Provided Data that you have provided via the Application, please contact them at developervivekpanchal@gmail.com and they will respond in a reasonable time.
+- [Google Privacy Policy](https://policies.google.com/privacy)
+- [Firebase Privacy and Security](https://firebase.google.com/support/privacy)
+- [PokéAPI](https://pokeapi.co/)
+- [GitHub Privacy Statement](https://docs.github.com/site-policy/privacy-policies/github-privacy-statement)
 
-**Children**
+## Opt-Out, Data Retention, and Deletion
 
-The Service Provider does not use the Application to knowingly solicit data from or market to children under the age of 13.
+- **Stop collection:** You can stop all data collection at any time by uninstalling the Application using your device's standard uninstall process.
+- **Clear local data:** You can clear cached responses and images at any time via Android **Settings → Apps → Pokidex → Storage & cache**.
+- **Retention:** Crashlytics diagnostic reports are retained by Google in accordance with Firebase's standard retention period (typically up to 90 days) before automatic deletion. Because the Application does not maintain user accounts or collect direct personal information, there is no account-deletion workflow inside the app.
+- **Questions or requests:** If you have a privacy request regarding diagnostic data, contact the Service Provider at **developervivekpanchal@gmail.com**.
 
-The Application does not address anyone under the age of 13. The Service Provider does not knowingly collect personally identifiable information from children under 13 years of age. In the case the Service Provider discover that a child under 13 has provided personal information, the Service Provider will immediately delete this from their servers. If you are a parent or guardian and you are aware that your child has provided us with personal information, please contact the Service Provider (developervivekpanchal@gmail.com) so that they will be able to take the necessary actions.
+## Children's Privacy
 
-**Security**
+The Application does not knowingly collect personally identifiable information from children under the age of 13 (or the minimum age required in your jurisdiction). Because Pokidex does not include accounts, social features, advertising, or direct personal data collection, any automatic technical diagnostics are limited to crash and stability reporting as described above. If you believe a child has provided personal information to the Service Provider, please contact **developervivekpanchal@gmail.com** so it can be promptly removed.
 
-The Service Provider is concerned about safeguarding the confidentiality of your information. The Service Provider provides physical, electronic, and procedural safeguards to protect information the Service Provider processes and maintains.
+## Security
 
-**Changes**
+All network communication performed by the Application—including requests to PokéAPI, sprite hosting, and Firebase Crashlytics—uses encrypted **HTTPS** connections. The Service Provider also disables debug-level HTTP and console logging in release builds.
 
-This Privacy Policy may be updated from time to time for any reason. The Service Provider will notify you of any changes to the Privacy Policy by updating this page with the new Privacy Policy. You are advised to consult this Privacy Policy regularly for any changes, as continued use is deemed approval of all changes.
+## Changes to This Privacy Policy
 
-This privacy policy is effective as of 2025-01-20
+This Privacy Policy may be updated periodically to reflect changes in the Application or applicable legal requirements. Updates will be posted on this page with a revised Effective Date.
 
-**Your Consent**
+## Contact Us
 
-By using the Application, you are consenting to the processing of your information as set forth in this Privacy Policy now and as amended by us.
+If you have any questions about this Privacy Policy or the Application's data practices, please contact:
 
-**Contact Us**
-
-If you have any questions regarding privacy while using the Application, or have questions about the practices, please contact the Service Provider via email at developervivekpanchal@gmail.com.
-
+- **Developer:** Vivek Panchal
+- **Email:** developervivekpanchal@gmail.com
