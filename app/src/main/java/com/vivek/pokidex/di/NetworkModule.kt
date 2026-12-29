@@ -2,6 +2,7 @@ package com.vivek.pokidex.di
 
 import android.app.Application
 import com.squareup.moshi.Moshi
+import com.vivek.pokidex.BuildConfig
 import com.vivek.pokidex.data.remote.ApiService
 import com.vivek.pokidex.data.remote.Endpoints
 import dagger.Module
@@ -27,7 +28,11 @@ object NetworkModule {
     @Singleton
     fun provideLoggingInterceptor(): HttpLoggingInterceptor {
         return HttpLoggingInterceptor().apply {
-            level = HttpLoggingInterceptor.Level.BASIC
+            level = if (BuildConfig.DEBUG) {
+                HttpLoggingInterceptor.Level.BASIC
+            } else {
+                HttpLoggingInterceptor.Level.NONE
+            }
         }
     }
 
